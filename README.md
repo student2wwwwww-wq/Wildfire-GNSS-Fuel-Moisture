@@ -13,12 +13,15 @@ See [docs/mvp_acceptance.md](docs/mvp_acceptance.md) for the full P0/P1 acceptan
 - **Track A — 24-Hour Hackathon MVP (Working & Verified)**:
   - Authenticated FastAPI backend (`app/`) with PostgreSQL 16 / PostGIS 3.5 and Alembic migrations.
   - Immutable SHA-256 raw archiving, idempotent batch ingestion, QC diagnostics, and replayable SSE event stream.
-  - UM980 passive decoders (`OBSVMA`, `OBSVMB`, `SATELLITEA`, `RTCM3 MSM4–7`, `CSV`, `JSONL`), same-satellite reference/test matching, and calibrated attenuation ($A_{\text{corrected}} = A_{\text{raw}} - b_0 - b_{\text{frame}}(\text{az}, \text{el})$) verified on synthetic fixtures (`tests/fixtures/`).
+  - Synthetic fixtures (`tests/fixtures/`) verify UM980 decoding (`OBSVMA`, `OBSVMB`, `SATELLITEA`, `RTCM3 MSM4–7`, `CSV`, `JSONL`), same-satellite reference/test matching, and calibrated attenuation in dB.
+
+    A<sub>corrected</sub> = A<sub>raw</sub> − b<sub>0</sub> − b<sub>frame</sub>(az, el)
+
   - Real historical public-data ingestion and live PostGIS verification: EarthScope PBO H2O daily NMRI (42,458 rows across 13 stations), Varga & Jones (2026) Dryad field LFMC (9,657 rows) and isolated modeled LFMC (712 rows), Feldman et al. (2026) Zenodo period-mean NMRI (281 rows, excluded from daily matching), CAL FIRE incidents (545 rows), and NASA FIRMS VIIRS NOAA-20 NRT hotspots (138 rows).
   - Spatial-temporal NMRI–LFMC correlation engine enforcing strict 1 km defaults (`INSUFFICIENT_MATCHED_OBSERVATIONS` when unsupported) plus explicit exploratory sensitivity queries.
   - Interactive React dashboard (`frontend/`) featuring live PostGIS status, geospatial map, NMRI–LFMC analysis, planned UM980/vehicle hardware readiness, and an explicitly labeled `SIMULATED` Crowdsourcing Demo Lab (multi-vehicle lattice coverage simulator + 5/10/20-minute lightweight MLP reconstruction benchmark).
 - **Track B — Long-Term Research Platform (Extensible Interfaces, Pending Field/External Inputs)**:
-  - Live Raspberry Pi 4B + paired Unicore UM980 field captures, open-sky $b_0$ and empty-frame $b_{\text{frame}}(\text{az}, \text{el})$ calibration tables, and verified binary `OBSVMB` time codes.
+  - Live Raspberry Pi 4B + paired Unicore UM980 field captures, open-sky offset b<sub>0</sub>, empty-frame correction b<sub>frame</sub>(az, el), and verified binary `OBSVMB` time codes.
   - Co-located living-foliage field LFMC validation campaigns and independent stationary GNSS-IR arc validation.
   - Automotive OEM raw GNSS integration (`VehicleGnssAdapter` currently defaults to `UNSUPPORTED` via `UnverifiedVehicleAdapter` until vehicle make/model/year and documented OEM access are verified).
   - NASA CDDIS authenticated RINEX downloads + Linux `gnssrefl` conversion (`REFL_CODE`, `ORBITS`, `EXE`), NASA CYGNSS spaceborne GNSS-R product selection (`catalog_only`), and periodic scheduler recovery verification (`scripts/scheduler.py`).
