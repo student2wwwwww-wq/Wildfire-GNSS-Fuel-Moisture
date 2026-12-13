@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#123B32"/>
+      <stop offset="100%" stop-color="#142B2B"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF9766"/>
+      <stop offset="100%" stop-color="#FF703D"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle topographic contour arcs -->
+  <path d="M 48 390 Q 190 310 340 355 T 480 315" fill="none" stroke="#4CAF78" stroke-opacity="0.24" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 40 432 Q 210 356 365 398 T 490 365" fill="none" stroke="#479DCC" stroke-opacity="0.28" stroke-width="9" stroke-linecap="round"/>
+  <!-- GNSS concentric satellite signal arcs -->
+  <path d="M 164 188 A 130 130 0 0 1 348 188" fill="none" stroke="#4CAF78" stroke-width="18" stroke-linecap="round" opacity="0.95"/>
+  <path d="M 202 226 A 76 76 0 0 1 310 226" fill="none" stroke="#479DCC" stroke-width="16" stroke-linecap="round" opacity="0.95"/>
+  <!-- Wildfire beacon / monitoring pulse center -->
+  <circle cx="256" cy="258" r="24" fill="url(#flame)"/>
+  <circle cx="256" cy="258" r="42" fill="none" stroke="#FF703D" stroke-opacity="0.45" stroke-width="8"/>
+  <!-- Stylized top-down volunteer vehicle silhouette -->
+  <g transform="translate(156 312)">
+    <rect x="0" y="14" width="200" height="72" rx="30" fill="#F6F3EB"/>
+    <rect x="38" y="24" width="114" height="52" rx="16" fill="#142B2B"/>
+    <rect x="58" y="31" width="66" height="38" rx="10" fill="#4CAF78"/>
+    <circle cx="91" cy="50" r="10" fill="#F6F3EB"/>
+    <circle cx="91" cy="50" r="4.5" fill="#FF703D"/>
+  </g>
+</svg>
