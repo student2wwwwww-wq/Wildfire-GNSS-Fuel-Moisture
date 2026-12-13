@@ -6,7 +6,6 @@ import type {
   DropValidation,
   FieldInspectionRecord,
   GameState,
-  MetricsPoint,
   ParkingDurationMin,
   SandboxConfig,
   ScenarioConfig,
@@ -97,7 +96,6 @@ function cloneStateShallowForMutation(state: GameState): GameState {
     })),
     sessionsHistory: [...state.sessionsHistory],
     inspections: [...state.inspections],
-    metricsHistory: [...state.metricsHistory],
     dynamicEvents: state.dynamicEvents.map((e) => ({ ...e })),
     feed: [...state.feed],
     undoStack: [...state.undoStack],
@@ -124,7 +122,6 @@ function createUndoSnapshot(state: GameState): UndoSnapshot {
     fieldTeamsRemaining: state.fieldTeamsRemaining,
     inspections: [...state.inspections],
     sessionsHistory: [...state.sessionsHistory],
-    metricsHistory: [...state.metricsHistory],
     cellsSnapshot: state.cells.map((c) => ({
       observed: c.observed,
       observedByVehicle: c.observedByVehicle,
@@ -226,14 +223,6 @@ export function createGameStateFromScenario(
     dynamicEvents: scenario.dynamicEvents.map((e) => ({ ...e, triggered: false })),
     initialMetrics,
     metrics: initialMetrics,
-    metricsHistory: [
-      {
-        simMinute: 0,
-        coveragePct: initialMetrics.coveragePct,
-        meanUncertainty: initialMetrics.meanUncertainty,
-        validEpochs: 0,
-      },
-    ],
     score,
     unlockedAchievements: [...existingAchievements],
     baselineComparison: null,
@@ -502,7 +491,7 @@ export function recallVehicle(prevState: GameState, vehicleId: string): GameStat
   vehicle.x = depot.x + Math.cos(angle) * 14
   vehicle.y = depot.y + Math.sin(angle) * 14
   vehicle.headingDeg = -90
-  vehicle.lastStatusNote = `Returned to ${state.region.stateCode} Fleet Hub — ready for redeployment.`
+  vehicle.lastStatusNote = 'Returned to Santa Barbara Hub — ready for redeployment.'
 
   state.metrics = recomputeSpatialFields(
     state.cells,
@@ -548,7 +537,6 @@ export function undoLastAction(prevState: GameState): GameState {
   state.fieldTeamsRemaining = snap.fieldTeamsRemaining
   state.inspections = snap.inspections
   state.sessionsHistory = snap.sessionsHistory
-  state.metricsHistory = snap.metricsHistory
   for (let i = 0; i < state.cells.length; i++) {
     const c = state.cells[i]
     const sc = snap.cellsSnapshot[i]
@@ -628,7 +616,7 @@ export function dispatchFieldTeam(
   const teamIndex = state.fieldTeamsTotal - state.fieldTeamsRemaining
   const infoGain = Number(Math.max(0.08, uncBefore * (confirmedDryAnomaly ? 1.25 : 0.7)).toFixed(2))
   const summary = confirmedDryAnomaly
-    ? `Confirmed dry vegetation anomaly (${cell.trueMoisturePct.toFixed(1)}% synthetic ground truth vs ${estBefore !== null ? estBefore.toFixed(1) + '% estimated' : 'unobserved'}).`
+    ? `Confirmed dry chaparral anomaly (${cell.trueMoisturePct.toFixed(1)}% synthetic ground truth vs ${estBefore !== null ? estBefore.toFixed(1) + '% estimated' : 'unobserved'}).`
     : `Normal foliage moisture verified (${cell.trueMoisturePct.toFixed(1)}% synthetic ground truth). Use GNSS vehicle observations to target low-moisture clusters.`
 
   const record: FieldInspectionRecord = {
@@ -670,7 +658,6 @@ export function dispatchFieldTeam(
     state.phase,
   )
   state.unlockedAchievements = evaluateAchievements(state, state.unlockedAchievements)
-  recordMetricsPoint(state, true)
 
   state.feed.unshift(
     makeFeed(
@@ -706,7 +693,6 @@ export function tickSimulation(prevState: GameState, dtRealSeconds: number): Gam
   updateSatelliteVisibilityField(state.cells, state.simMinute, satScale)
 
   let fieldsDirty = false
-  let forceMetricsPoint = false
 
   // 1. Trigger scheduled dynamic environmental events
   for (const ev of state.dynamicEvents) {
@@ -714,7 +700,6 @@ export function tickSimulation(prevState: GameState, dtRealSeconds: number): Gam
       ev.triggered = true
       applyDynamicEvent(ev, state.cells, state.stations)
       fieldsDirty = true
-      forceMetricsPoint = true
       state.feed.unshift(makeFeed(state.simMinute, 'alert', ev.title, ev.description))
     }
   }
@@ -835,7 +820,6 @@ export function tickSimulation(prevState: GameState, dtRealSeconds: number): Gam
           state.metrics = afterMetrics
           state.lastImpact = impact
           fieldsDirty = false
-          forceMetricsPoint = true
 
           if (state.onboardingStep < 3) state.onboardingStep = 3
           if (afterMetrics.priorityCellsCount > 0 && state.onboardingStep < 4) {
@@ -877,46 +861,11 @@ export function tickSimulation(prevState: GameState, dtRealSeconds: number): Gam
     state.budgetRemaining,
     state.phase,
   )
-  recordMetricsPoint(state, forceMetricsPoint)
   state.unlockedAchievements = evaluateAchievements(state, state.unlockedAchievements)
   state.feed = state.feed.slice(0, 24)
 
   checkMissionCompletion(state)
   return state
-}
-
-function recordMetricsPoint(state: GameState, force = false): void {
-  const last = state.metricsHistory[state.metricsHistory.length - 1]
-  const cur: MetricsPoint = {
-    simMinute: Number(state.simMinute.toFixed(1)),
-    coveragePct: state.metrics.coveragePct,
-    meanUncertainty: state.metrics.meanUncertainty,
-    validEpochs: state.metrics.validEpochsTotal,
-  }
-  if (!last) {
-    state.metricsHistory.push(cur)
-    return
-  }
-  const timeDelta = cur.simMinute - last.simMinute
-  const meaningfulChange =
-    Math.abs(cur.coveragePct - last.coveragePct) >= 0.8 ||
-    Math.abs(cur.meanUncertainty - last.meanUncertainty) >= 0.015
-  if (force || timeDelta >= 2.0 || (timeDelta >= 0.5 && meaningfulChange)) {
-    if (Math.abs(cur.simMinute - last.simMinute) < 0.05) {
-      state.metricsHistory[state.metricsHistory.length - 1] = cur
-    } else {
-      state.metricsHistory.push(cur)
-      if (state.metricsHistory.length > 96) {
-        // Uniformly thin interior points instead of truncating early mission history
-        const thinned: MetricsPoint[] = [state.metricsHistory[0]]
-        for (let i = 1; i < state.metricsHistory.length - 1; i += 2) {
-          thinned.push(state.metricsHistory[i])
-        }
-        thinned.push(state.metricsHistory[state.metricsHistory.length - 1])
-        state.metricsHistory = thinned
-      }
-    }
-  }
 }
 
 function checkMissionCompletion(state: GameState): void {

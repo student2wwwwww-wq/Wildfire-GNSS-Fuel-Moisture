@@ -27,8 +27,8 @@ interface LiveEventItem {
   mode: string
 }
 
-function fmtTime(iso: unknown): string {
-  if (typeof iso !== 'string' || !iso) return '—'
+function fmtTime(iso: string | null | undefined): string {
+  if (!iso) return '—'
   return iso.replace('T', ' ').slice(0, 19) + 'Z'
 }
 
@@ -315,7 +315,7 @@ export default function Dashboard() {
                         <td>
                           <span
                             className={`badge ${
-                              entry?.status === 'complete' || entry?.status === 'live'
+                              entry?.status === 'complete'
                                 ? 'text-bg-success'
                                 : entry?.status === 'failed'
                                   ? 'text-bg-danger'

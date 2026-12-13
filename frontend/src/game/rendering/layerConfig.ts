@@ -19,7 +19,7 @@ export const MAP_LAYERS: LayerLegendSpec[] = [
     shortLabel: 'Coverage',
     advanced: false,
     unit: 'Monitored vs Blind Spot',
-    description: 'Distinguishes observed vegetation cells from unobserved monitoring blind spots.',
+    description: 'Distinguishes observed chaparral cells from unobserved blind spots.',
     stops: [
       { color: '#1F7A63', label: 'Observed (High Conf.)' },
       { color: '#64B694', label: 'Observed (Moderate)' },
@@ -75,7 +75,7 @@ export const MAP_LAYERS: LayerLegendSpec[] = [
     shortLabel: 'Terrain',
     advanced: false,
     unit: 'Elevation & Biomes',
-    description: 'Unobstructed 2.5D topographic contours, hillshade relief, roads, and station landmarks.',
+    description: 'Unobstructed 2.5D Santa Barbara chaparral contours, roads, and station landmarks.',
     stops: [
       { color: '#96B38B', label: 'Chaparral / Forest' },
       { color: '#E4E1C6', label: 'Foothills / Valley' },
@@ -135,15 +135,14 @@ export const MAP_LAYERS: LayerLegendSpec[] = [
   },
   {
     id: 'fire_context',
-    label: 'Live & Historical Fire Context',
+    label: 'Historical Wildfire Context',
     shortLabel: 'Fire Context',
     advanced: true,
-    unit: 'Live FIRMS + Context Zones',
-    description:
-      'Overlays live NASA FIRMS VIIRS 24h hotspots (when present nearby) and historical fire corridor context only — never an ignition prediction.',
+    unit: 'Historical Perimeters',
+    description: 'Contextual past wildfire footprints only — never an ignition prediction or fuel measurement.',
     stops: [
-      { color: '#DC2626', label: 'Live FIRMS 24h (Real Context)' },
-      { color: '#C2410C', label: 'Historical Context Corridor' },
+      { color: '#C2410C', label: 'Recent Context Footprint' },
+      { color: '#EA580C', label: 'Older Context Footprint' },
     ],
   },
 ]

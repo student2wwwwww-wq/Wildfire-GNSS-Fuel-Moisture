@@ -56,7 +56,7 @@ function normalizeRows(source: string, rows: RawContextRow[] | undefined): FireR
 
 async function loadFromNetwork(forceRefresh: boolean): Promise<LiveFireContext | null> {
   const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), 8000)
+  const timeout = window.setTimeout(() => controller.abort(), 2000)
   try {
     const url = forceRefresh ? `${LIVE_CONTEXT_URL}?t=${Date.now()}` : LIVE_CONTEXT_URL
     const res = await fetch(url, {
@@ -86,14 +86,7 @@ async function loadFromNetwork(forceRefresh: boolean): Promise<LiveFireContext |
 
 export function fetchLiveFireContext(forceRefresh = false): Promise<LiveFireContext | null> {
   if (forceRefresh || !cachedPromise) {
-    const promise = loadFromNetwork(forceRefresh).then((res) => {
-      // Never lock in a failed/offline null result so coming back online recovers cleanly
-      if (!res && cachedPromise === promise) {
-        cachedPromise = null
-      }
-      return res
-    })
-    cachedPromise = promise
+    cachedPromise = loadFromNetwork(forceRefresh)
   }
   return cachedPromise
 }

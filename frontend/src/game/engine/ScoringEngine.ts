@@ -31,12 +31,12 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'blind_spot_discovered',
     title: 'Blind Spot Discovered',
-    description: 'Reveal a previously unobserved dry vegetation anomaly outside fixed station reach.',
+    description: 'Reveal a previously unobserved chaparral dry anomaly outside fixed station reach.',
   },
   {
     id: 'network_builder',
     title: 'Network Builder',
-    description: 'Operate at least 3 vehicles across distinct regional monitoring nodes.',
+    description: 'Operate at least 3 vehicles across distinct Santa Barbara monitoring nodes.',
   },
   {
     id: 'efficient_sampling',
@@ -346,8 +346,8 @@ export function runBaselineComparison(
   const covDiff = Number((playerMetrics.coveragePct - randomMetrics.coveragePct).toFixed(1))
   const uncDiff = Number((randomMetrics.meanUncertainty - playerMetrics.meanUncertainty).toFixed(2))
   const summary = playerBeatsRandom
-    ? `Your directed placement beat random volunteering (${covDiff >= 0 ? '+' : ''}${covDiff}% coverage, ${uncDiff >= 0 ? `${Math.abs(uncDiff).toFixed(2)} lower` : `${Math.abs(uncDiff).toFixed(2)} higher`} mean σ, score ${playerScore.totalScore} vs ${randomScore.totalScore}) on seed #${seed}.`
-    : `Random deployment achieved ${randomMetrics.coveragePct.toFixed(1)}% coverage on seed #${seed}. Spread RAW_OBSERVABLES vehicles into unobserved terrain blind spots to outperform random parking.`
+    ? `Your directed placement beat random volunteering by ${covDiff >= 0 ? '+' : ''}${covDiff}% coverage and ${uncDiff >= 0 ? '-' : '+'}${Math.abs(uncDiff).toFixed(2)} mean uncertainty on seed #${seed}.`
+    : `Random deployment achieved ${randomMetrics.coveragePct.toFixed(1)}% coverage on seed #${seed}. Spread RAW_OBSERVABLES vehicles into unobserved chaparral ridges to outperform random parking.`
 
   return {
     seed,

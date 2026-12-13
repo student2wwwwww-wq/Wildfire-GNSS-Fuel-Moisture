@@ -13,7 +13,6 @@ import {
   classifyUsCoordinate,
   coordinateToSeed,
 } from '../engine/RegionGenerator.ts'
-import { clusterLiveFirmsHotspots } from '../engine/firmsProjection.ts'
 import { CAMPAIGN_LEVELS } from '../scenarios/presets.ts'
 import type { PlayerProgress } from '../storage/progressStore.ts'
 
@@ -104,11 +103,6 @@ export function UsRegionSelectorModal({
     const seed = coordinateToSeed(pickedCoord.lat, pickedCoord.lon)
     return { ...info, seed }
   }, [pickedCoord])
-
-  const liveClusters = useMemo(
-    () => clusterLiveFirmsHotspots(liveHotspots, 6),
-    [liveHotspots],
-  )
 
   const handleMapClick = (e: React.MouseEvent<SVGSVGElement>) => {
     const svg = svgRef.current
@@ -321,28 +315,6 @@ export function UsRegionSelectorModal({
                 </g>
               )}
 
-              {/* Clickable Top Live FIRMS 24h Hotspot Clusters (Context Only) */}
-              {liveClusters.map((cl) => {
-                const pt = geoToUsSvg(cl.lat, cl.lon)
-                return (
-                  <g
-                    key={cl.id}
-                    transform={`translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`}
-                    style={{ cursor: 'pointer' }}
-                    onClick={(ev) => {
-                      ev.stopPropagation()
-                      setPickedCoord({ lat: cl.lat, lon: cl.lon })
-                    }}
-                  >
-                    <title>
-                      {`LIVE FIRMS 24h Context: ${cl.regionLabel}, ${cl.stateCode} (${cl.count} hotspots, max FRP ${cl.maxFrp} MW)`}
-                    </title>
-                    <circle r="10" fill="#EF4444" fillOpacity="0.22" stroke="#FCA5A5" strokeWidth="1.4" />
-                    <circle r="4.2" fill="#EF4444" stroke="#FFF7ED" strokeWidth="1.2" />
-                  </g>
-                )
-              })}
-
               {/* 5 Campaign Level Markers */}
               {CAMPAIGN_LEVELS.map((lvl) => {
                 const pt = geoToUsSvg(lvl.centerLat, lvl.centerLon)
@@ -370,41 +342,6 @@ export function UsRegionSelectorModal({
                 <circle r="5.5" fill="#FF703D" stroke="#F6F3EB" strokeWidth="1.8" />
               </g>
             </svg>
-
-            {/* Quick-Jump Live NASA FIRMS Hotspot Corridors */}
-            {liveClusters.length > 0 && (
-              <div style={{ marginTop: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 5, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 10, fontWeight: 800, color: '#ffad8c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    <Flame size={11} style={{ marginRight: 4, verticalAlign: '-1px' }} />
-                    Jump to Live NASA FIRMS 24h Context Corridor (Simulated GNSS Overlay)
-                  </span>
-                  <span className="fw-prov-pill live">LIVE CONTEXT ONLY</span>
-                </div>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {liveClusters.map((cl) => (
-                    <button
-                      key={cl.id}
-                      type="button"
-                      onClick={() => setPickedCoord({ lat: cl.lat, lon: cl.lon })}
-                      style={{
-                        border: '1px solid rgba(252, 165, 165, 0.35)',
-                        background: 'rgba(185, 28, 28, 0.28)',
-                        color: '#ffe4dc',
-                        borderRadius: 999,
-                        padding: '3px 8px',
-                        fontSize: 10.5,
-                        fontWeight: 650,
-                        cursor: 'pointer',
-                      }}
-                      title={`Select ${cl.lat}°N, ${Math.abs(cl.lon)}°W (${cl.count} VIIRS detections, max FRP ${cl.maxFrp} MW)`}
-                    >
-                      {cl.stateCode} · {cl.count} pts{cl.maxFrp > 0 ? ` (${Math.round(cl.maxFrp)} MW)` : ''}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Deterministic Algorithm Output Preview Card */}

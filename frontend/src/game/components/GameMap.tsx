@@ -1,14 +1,11 @@
-// Interactive 2.5D topographic gameplay map across all 5 U.S. campaign landforms & custom regions.
+// Interactive Santa Barbara County 2.5D topographic gameplay map.
 // Supports smooth pan, wheel & pinch zoom, reset camera, fullscreen, coordinate HUD,
-// drag-and-drop vehicle placement, tap-to-deploy, live NASA FIRMS context overlay, and 10 environmental layers.
+// drag-and-drop vehicle placement, tap-to-deploy, keyboard focus, and 10 environmental layers.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle,
-  BookOpen,
   Compass,
   Crosshair,
-  Flame,
   Layers,
   Maximize2,
   Minimize2,
@@ -20,14 +17,10 @@ import {
 } from 'lucide-react'
 import type {
   DropValidation,
-  DynamicEvent,
   GameState,
-  LiveHotspotProjection,
   MapLayerId,
   RoadNode,
 } from '../models/types.ts'
-import type { RegionalLiveFireSummary } from '../engine/firmsProjection.ts'
-import { computeRegionScaleBar } from '../engine/TerrainContours.ts'
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../scenarios/santaBarbaraMap.ts'
 import { regionWorldToGeo } from '../engine/RegionGenerator.ts'
 import { CoverageRenderer } from '../rendering/CoverageRenderer.tsx'
@@ -45,12 +38,6 @@ interface GameMapProps {
   state: GameState
   activeLayer: MapLayerId
   onChangeLayer: (layer: MapLayerId) => void
-  liveFireSummary: RegionalLiveFireSummary | null
-  showLiveFirmsOverlay: boolean
-  onToggleLiveFirmsOverlay: () => void
-  onOpenBriefing: () => void
-  activeEventAlert: DynamicEvent | null
-  onDismissEventAlert: () => void
   fieldDispatchMode: boolean
   onToggleFieldMode: () => void
   draggingVehicleId: string | null
@@ -75,45 +62,33 @@ interface Camera {
 
 const DEFAULT_CAMERA: Camera = { x: 0, y: 0, zoom: 1 }
 
-function buildOnboardingSteps(state: GameState) {
-  const regionName = state.region.name
-  const tip = state.scenario.recommendedSpecialtyTip
-  return [
-    {
-      title: `Step 1 · Deploy into ${regionName} blind spots`,
-      body:
-        tip ||
-        'Drag a RAW_OBSERVABLES car from the right panel onto any highlighted blind-spot lot — or tap a parking pin.',
-    },
-    {
-      title: 'Step 2 · Target unobserved hatched ridges',
-      body: `Hatched grey cells are unmonitored ${state.region.landformLabel.toLowerCase()} blind spots. Placing cars on remote overlooks reveals hidden moisture conditions.`,
-    },
-    {
-      title: 'Step 3 · Watch 15-second GNSS epochs accumulate',
-      body: 'Vehicles drive along the road network and collect calibrated C/N0 attenuation epochs. Deploy additional cars simultaneously!',
-    },
-    {
-      title: 'Step 4 · Inspect Moisture, Uncertainty & Skyplot',
-      body: 'Switch layers below (Moisture, Uncertainty, Car Impact) or open GNSS & Field telemetry to inspect polar skyplots and dry pockets.',
-    },
-    {
-      title: 'Step 5 · Send a field team to verify truth',
-      body: 'Click "Field" and tap an orange priority diamond to confirm simulated ground-truth vegetation moisture.',
-    },
-  ]
-}
+const ONBOARDING_STEPS = [
+  {
+    title: 'Step 1 · Choose your first vehicle',
+    body: 'Drag a RAW_OBSERVABLES car from the right panel onto any highlighted blind-spot lot — or simply tap a parking pin.',
+  },
+  {
+    title: 'Step 2 · Park near an unmonitored chaparral ridge',
+    body: 'Hatched grey cells are unobserved blind spots. Placing cars on ridge overlooks reveals hidden moisture conditions.',
+  },
+  {
+    title: 'Step 3 · Watch 15-second GNSS epochs accumulate',
+    body: 'Vehicles drive along the road network and collect calibrated C/N0 attenuation epochs. Deploy additional cars simultaneously!',
+  },
+  {
+    title: 'Step 4 · Compare what the network learned',
+    body: 'Switch layers below (Moisture, Uncertainty, Car Impact) to inspect where your fleet revealed dry pockets.',
+  },
+  {
+    title: 'Step 5 · Send a field team to investigate',
+    body: 'Click "Send Field Team" and tap an orange priority diamond to verify ground-truth chaparral moisture.',
+  },
+]
 
 export function GameMap({
   state,
   activeLayer,
   onChangeLayer,
-  liveFireSummary,
-  showLiveFirmsOverlay,
-  onToggleLiveFirmsOverlay,
-  onOpenBriefing,
-  activeEventAlert,
-  onDismissEventAlert,
   fieldDispatchMode,
   onToggleFieldMode,
   draggingVehicleId,
@@ -136,21 +111,6 @@ export function GameMap({
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [cursorGeo, setCursorGeo] = useState<{ lat: number; lon: number } | null>(null)
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
-  const [selectedHotspot, setSelectedHotspot] = useState<LiveHotspotProjection | null>(null)
-  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 1000, h: 640 })
-
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const update = () => {
-      const r = el.getBoundingClientRect()
-      if (r.width > 0 && r.height > 0) setStageSize({ w: r.width, h: r.height })
-    }
-    update()
-    const obs = new ResizeObserver(update)
-    obs.observe(el)
-    return () => obs.disconnect()
-  }, [])
 
   // Pan & pinch-zoom pointer tracking
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
@@ -205,24 +165,6 @@ export function GameMap({
     document.addEventListener('fullscreenchange', onFsChange)
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [])
-
-  // Keyboard shortcut 'R' resets camera (matches tooltip)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement
-      ) {
-        return
-      }
-      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        resetCamera()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [resetCamera])
 
   // Mouse wheel zoom
   const handleWheel = useCallback(
@@ -329,27 +271,7 @@ export function GameMap({
   )
 
   const selectedVehicle = state.vehicles.find((v) => v.id === state.selectedVehicleId) ?? null
-  const onboardingSteps = useMemo(() => buildOnboardingSteps(state), [state])
-  const currentOnboarding = onboardingSteps[Math.min(state.onboardingStep, onboardingSteps.length - 1)]
-  const firmsLayerVisible = showLiveFirmsOverlay || activeLayer === 'fire_context'
-  const totalInRegionLiveCount =
-    (liveFireSummary?.inRegionFirmsCount ?? 0) + (liveFireSummary?.inRegionCalfireCount ?? 0)
-  const activeHotspot =
-    firmsLayerVisible &&
-    selectedHotspot &&
-    liveFireSummary?.inRegionHotspots.some((h) => h.id === selectedHotspot.id)
-      ? selectedHotspot
-      : null
-
-  // Exact zoom- and aspect-aware cartographic scale bar (preserveAspectRatio="xMidYMid slice")
-  const scaleBar = useMemo(() => {
-    const spec = computeRegionScaleBar(state.region, camera.zoom)
-    const viewW = WORLD_WIDTH / camera.zoom
-    const viewH = WORLD_HEIGHT / camera.zoom
-    const pxPerWorldUnit = Math.max(stageSize.w / viewW, stageSize.h / viewH)
-    const barPx = Math.max(44, Math.min(132, Math.round(spec.barWorldUnits * pxPerWorldUnit)))
-    return { ...spec, barPx }
-  }, [state.region, camera.zoom, stageSize])
+  const currentOnboarding = ONBOARDING_STEPS[Math.min(state.onboardingStep, ONBOARDING_STEPS.length - 1)]
 
   const renderNodePin = (node: RoadNode) => {
     if (node.kind === 'depot') {
@@ -495,85 +417,30 @@ export function GameMap({
         </div>
       )}
 
-      {/* Live Dynamic Field Dispatch Event Alert Banner */}
-      {activeEventAlert && !draggingVehicleId && (
-        <div className="fw-event-banner" role="alert">
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-            <AlertTriangle size={16} color="#FF703D" style={{ flexShrink: 0, marginTop: 1 }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', color: '#ffb18b' }}>
-                SIMULATED FIELD DISPATCH · T+{activeEventAlert.triggerAtSimMin}m
-              </div>
-              <strong style={{ display: 'block', fontSize: 13, color: '#fff' }}>
-                {activeEventAlert.title}
-              </strong>
-              <span style={{ fontSize: 11.5, color: '#f2e5de' }}>{activeEventAlert.description}</span>
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss field alert"
-              onClick={onDismissEventAlert}
-              style={{ background: 'none', border: 0, color: '#f2e5de', cursor: 'pointer', padding: 2 }}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Top-Left Contextual Guidance + Top-Right Camera/Field Controls */}
       <div className="fw-map-header-overlay">
         {showOnboarding && state.phase === 'active' ? (
           <div className="fw-onboarding-card">
             <div className="fw-onboarding-eyebrow">
               <span>
-                {state.scenario.narrative?.chapterLabel ?? state.scenario.title} · Seed #{state.seed}
+                {state.scenario.title} · Seed #{state.seed}
               </span>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <button
-                  type="button"
-                  onClick={onOpenBriefing}
-                  style={{
-                    background: 'rgba(142, 229, 182, 0.16)',
-                    border: '1px solid rgba(142, 229, 182, 0.35)',
-                    borderRadius: 5,
-                    color: '#a7f3d0',
-                    cursor: 'pointer',
-                    padding: '1px 6px',
-                    fontSize: 10,
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 3,
-                  }}
-                  title="Open full mission narrative & field dossier"
-                >
-                  <BookOpen size={10} />
-                  Brief
-                </button>
-                <button
-                  type="button"
-                  aria-label="Dismiss guide"
-                  onClick={onDismissOnboarding}
-                  style={{ background: 'none', border: 0, color: '#9ec0b7', cursor: 'pointer', padding: 0 }}
-                >
-                  <X size={13} />
-                </button>
-              </div>
+              <button
+                type="button"
+                aria-label="Dismiss guide"
+                onClick={onDismissOnboarding}
+                style={{ background: 'none', border: 0, color: '#9ec0b7', cursor: 'pointer', padding: 0 }}
+              >
+                <X size={13} />
+              </button>
             </div>
             <strong>{currentOnboarding.title}</strong>
             <p>{currentOnboarding.body}</p>
           </div>
         ) : (
-          <button
-            type="button"
-            className="fw-coords-pill"
-            onClick={onOpenBriefing}
-            style={{ pointerEvents: 'auto', border: '1px solid rgba(142,229,182,0.28)', cursor: 'pointer' }}
-            title="Open chapter briefing dossier"
-          >
+          <div className="fw-coords-pill" style={{ pointerEvents: 'auto' }}>
             {state.scenario.title} · {state.region.landformLabel} · Seed #{state.seed}
-          </button>
+          </div>
         )}
 
         <div className="fw-map-tools">
@@ -589,18 +456,6 @@ export function GameMap({
               <Target size={14} />
               <span>
                 {fieldDispatchMode ? 'Tap cell' : `Field (${state.fieldTeamsRemaining})`}
-              </span>
-            </button>
-            <button
-              type="button"
-              className={`fw-map-btn ${firmsLayerVisible ? 'firms-active' : ''}`}
-              onClick={onToggleLiveFirmsOverlay}
-              title="Toggle real-time NASA FIRMS VIIRS 24h context overlay (Context only — never a prediction)"
-              style={{ whiteSpace: 'nowrap' }}
-            >
-              <Flame size={14} />
-              <span>
-                {liveFireSummary?.isLive ? `FIRMS (${totalInRegionLiveCount})` : 'FIRMS'}
               </span>
             </button>
             <button type="button" className="fw-map-btn" onClick={() => zoomBy(1.22)} title="Zoom in" aria-label="Zoom in">
@@ -638,55 +493,8 @@ export function GameMap({
               {cursorGeo.lat.toFixed(4)}°N, {Math.abs(cursorGeo.lon).toFixed(4)}°W · {state.region.name}, {state.region.stateCode}
             </div>
           )}
-
-          {firmsLayerVisible && (
-            <div className="fw-firms-status-pill">
-              <Flame size={11} style={{ marginRight: 4, verticalAlign: '-1px', color: '#FCA5A5' }} />
-              {liveFireSummary?.isLive
-                ? totalInRegionLiveCount > 0
-                  ? `LIVE FIRMS: ${totalInRegionLiveCount} in viewport · Context only`
-                  : liveFireSummary.nearestHotspot
-                    ? `LIVE FIRMS: 0 in viewport · Nearest ${liveFireSummary.nearestHotspot.distanceKm} km ${liveFireSummary.nearestHotspot.bearing}`
-                    : 'LIVE FIRMS: 0 active detections in viewport'
-                : 'LIVE FIRMS offline · Using simulated context corridors'}
-            </div>
-          )}
         </div>
       </div>
-
-      {/* Clickable Live Hotspot Inspection Popover (positioned independently so mobile header/footer never collide) */}
-      {activeHotspot && (
-        <div className="fw-hotspot-popover" role="status">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <span className="fw-prov-pill live">LIVE WILDFIRE CONTEXT</span>
-            <button
-              type="button"
-              aria-label="Close hotspot details"
-              onClick={() => setSelectedHotspot(null)}
-              style={{ background: 'none', border: 0, color: '#f6d3c8', cursor: 'pointer', padding: 0 }}
-            >
-              <X size={13} />
-            </button>
-          </div>
-          <strong style={{ display: 'block', fontSize: 12.5, marginTop: 4, color: '#fff' }}>
-            {activeHotspot.source === 'firms'
-              ? 'NASA FIRMS · VIIRS N20 (24h)'
-              : activeHotspot.label || 'CAL FIRE Active Incident'}
-          </strong>
-          <div style={{ fontSize: 11, fontFamily: 'ui-monospace, monospace', color: '#f9d8ce', marginTop: 2 }}>
-            {activeHotspot.lat.toFixed(4)}°N, {Math.abs(activeHotspot.lon).toFixed(4)}°W
-          </div>
-          <div style={{ fontSize: 11, color: '#f3e7e2', marginTop: 4, lineHeight: 1.4 }}>
-            {activeHotspot.frp !== undefined && <div>FRP: <b>{activeHotspot.frp} MW</b></div>}
-            {activeHotspot.brightTi4 !== undefined && <div>Bright TI4: <b>{activeHotspot.brightTi4} K</b></div>}
-            {activeHotspot.confidence && <div>Confidence: <b>{activeHotspot.confidence}</b></div>}
-            <div>UTC: {activeHotspot.time ? activeHotspot.time.slice(0, 16).replace('T', ' ') : '—'}</div>
-          </div>
-          <div style={{ fontSize: 10, color: '#fca5a5', marginTop: 4 }}>
-            Satellite thermal context only — not an ignition or spread forecast.
-          </div>
-        </div>
-      )}
 
       {/* Interactive SVG Map World */}
       <svg
@@ -700,21 +508,17 @@ export function GameMap({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         role="application"
-        aria-label={`${state.region.name}, ${state.region.stateCode} simulated GNSS vehicle monitoring map`}
+        aria-label="Santa Barbara County simulated GNSS vehicle monitoring map"
       >
         {/* 1. Dynamic 2.5D Regional Topographic Base */}
         <TerrainRenderer region={state.region} nodes={state.nodes} edges={state.edges} />
 
-        {/* 2. Active Environmental Data Layer + Stations + Live FIRMS Context + Field Flags */}
+        {/* 2. Active Environmental Data Layer + Stations + Field Flags */}
         <CoverageRenderer
           cells={state.cells}
           stations={state.stations}
           fireZones={state.fireZones}
           inspections={state.inspections}
-          liveHotspots={liveFireSummary?.inRegionHotspots ?? []}
-          showLiveFirmsOverlay={showLiveFirmsOverlay}
-          selectedHotspotId={activeHotspot?.id ?? null}
-          onSelectHotspot={(h) => setSelectedHotspot(h)}
           activeLayer={activeLayer}
           selectedCellIndex={state.inspectedCellIndex}
           fieldDispatchMode={fieldDispatchMode}
@@ -813,50 +617,26 @@ export function GameMap({
           </div>
         </div>
 
-        <div className="fw-footer-right">
-          {showImpact && state.lastImpact && (
-            <div className="fw-impact-toast" role="status" aria-live="polite">
-              <h4>
-                <span>Network Impact Update</span>
-                <button
-                  type="button"
-                  aria-label="Close impact notification"
-                  onClick={onDismissImpact}
-                  style={{ background: 'none', border: 0, color: '#9ec0b7', cursor: 'pointer', padding: 0 }}
-                >
-                  <X size={13} />
-                </button>
-              </h4>
-              <ul>
-                {state.lastImpact.summaryLines.slice(0, 4).map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Zoom-Aware Cartographic Scale Bar & Elevation Relief Badge (Never Clipped) */}
-          <div className="fw-scale-badge" aria-label={`Map scale ${scaleBar.barKm} km, elevation ${state.region.elevationRangeM[0]} to ${state.region.elevationRangeM[1]} meters`}>
-            <div className="fw-scale-bar-col">
-              <div className="fw-scale-labels">
-                <span>0</span>
-                <span>{scaleBar.barKm} km</span>
-              </div>
-              <div className="fw-scale-rule" style={{ width: scaleBar.barPx }} />
-              <div className="fw-scale-elev">
-                {state.region.elevationRangeM[0]}–{state.region.elevationRangeM[1]} m
-              </div>
-            </div>
-            <div className="fw-north-compass" aria-hidden="true">
-              <svg width="14" height="22" viewBox="0 0 14 22">
-                <polygon points="7,1 11,11 7,8.5 3,11" fill="#8EE5B6" />
-                <text x="7" y="20" textAnchor="middle" fill="#F6F3EB" fontSize="8" fontWeight="800" fontFamily="ui-monospace, monospace">
-                  N
-                </text>
-              </svg>
-            </div>
+        {showImpact && state.lastImpact && (
+          <div className="fw-impact-toast" role="status" aria-live="polite">
+            <h4>
+              <span>Network Impact Update</span>
+              <button
+                type="button"
+                aria-label="Close impact notification"
+                onClick={onDismissImpact}
+                style={{ background: 'none', border: 0, color: '#9ec0b7', cursor: 'pointer', padding: 0 }}
+              >
+                <X size={13} />
+              </button>
+            </h4>
+            <ul>
+              {state.lastImpact.summaryLines.slice(0, 4).map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )

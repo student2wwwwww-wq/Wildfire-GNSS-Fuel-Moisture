@@ -165,8 +165,8 @@ export function classifyUsCoordinate(
   lat: number,
   lon: number,
 ): { name: string; stateCode: string; landform: LandformArchetype; climateNote: string } {
-  // 1. Pacific Northwest (Washington / Oregon Cascades & Columbia Basin)
-  if (lat >= 42.0 && lon <= -116.9) {
+  // Pacific Northwest (Cascades / Columbia Basin)
+  if (lat >= 42.0 && lon <= -116.5) {
     const stateCode = lat >= 45.9 ? 'WA' : 'OR'
     return {
       name: lon < -121.0 ? 'Cascade West-Slope Gorge' : 'East Cascades Rain-Shadow Basin',
@@ -175,20 +175,8 @@ export function classifyUsCoordinate(
       climateNote: 'Steep marine-to-rain-shadow moisture gradient across volcanic river valleys.',
     }
   }
-
-  // 2. California (Northern Sierra, Central Coast, Southern California Chaparral)
-  const inNorthernCa = lat >= 39.0 && lat < 42.0 && lon <= -120.0
-  const inCentralSierraCa = lat >= 35.8 && lat < 39.0 && lon <= -120.0 + (39.0 - lat) * 0.85
-  const inSouthernCa = lat < 35.8 && lon <= -114.6
-  if (inNorthernCa || inCentralSierraCa) {
-    if (lat < 37.3 && lon <= -120.4) {
-      return {
-        name: 'Central Coast Chaparral Range',
-        stateCode: 'CA',
-        landform: 'coastal_chaparral',
-        climateNote: 'Coastal marine layer meeting dry chaparral foothills and oak woodland ridges.',
-      }
-    }
+  // Sierra Nevada & Northern California Mountains
+  if (lat >= 36.2 && lat < 42.0 && lon <= -118.2) {
     return {
       name: lat > 39.8 ? 'Shasta–Lassen Conifer Range' : 'Sierra Nevada Conifer Basin',
       stateCode: 'CA',
@@ -196,7 +184,8 @@ export function classifyUsCoordinate(
       climateNote: 'High-elevation granite ridges and dense pine canopy with strong GNSS multipath.',
     }
   }
-  if (inSouthernCa) {
+  // Southern California Coastal Chaparral
+  if (lat < 36.2 && lon <= -116.2) {
     return {
       name: lat > 34.8 ? 'Central Coast Chaparral Range' : 'Southern California Coastal Foothills',
       stateCode: 'CA',
@@ -204,308 +193,53 @@ export function classifyUsCoordinate(
       climateNote: 'Coastal marine layer meeting dry Santa Ana / Sundowner chaparral ridges.',
     }
   }
-
-  // 3. Great Basin & Nevada (closes the historical Nevada -> PA gap)
-  if (lat >= 35.0 && lat < 42.0 && lon <= -114.05) {
+  // Southwest Sky Islands & Colorado Plateau (AZ / NM / S. UT / W. TX)
+  if (lat < 37.8 && lon > -116.2 && lon <= -102.5) {
+    const stateCode = lon < -109.0 ? 'AZ' : lon < -103.5 ? 'NM' : 'TX'
     return {
-      name: lat >= 38.5 ? 'Great Basin Sagebrush & Ranges' : 'Mojave & Spring Mountain Sky Islands',
-      stateCode: 'NV',
+      name: stateCode === 'AZ' ? 'Mogollon Rim & Sky Islands' : 'Southwest Mesa & Pine Islands',
+      stateCode,
       landform: 'sky_island_desert',
-      climateNote: 'Arid basin-and-range corridors separating elevated pinyon-juniper mountain islands.',
+      climateNote: 'Arid desert valleys surrounding high-elevation ponderosa pine islands with sparse roads.',
     }
   }
-
-  // 4. Southwest Sky Islands & Colorado Plateau (AZ / NM / West TX)
-  if (lat < 37.0 && lon <= -103.05) {
-    if (lon <= -109.05) {
-      return {
-        name: 'Mogollon Rim & Sky Islands',
-        stateCode: 'AZ',
-        landform: 'sky_island_desert',
-        climateNote: 'Arid desert valleys surrounding high-elevation ponderosa pine islands with sparse roads.',
-      }
-    }
-    if (lat >= 32.0) {
-      return {
-        name: 'Southwest Mesa & Pine Islands',
-        stateCode: 'NM',
-        landform: 'sky_island_desert',
-        climateNote: 'High desert plateaus and isolated mountain pine forests with sharp afternoon drying.',
-      }
-    }
+  // Rocky Mountains & Front Range (CO / WY / MT / ID / UT)
+  if (lon > -116.5 && lon <= -102.5) {
+    const stateCode = lat >= 44.5 ? 'MT' : lat >= 41.0 ? 'WY' : 'CO'
     return {
-      name: 'Trans-Pecos & West Texas Basins',
-      stateCode: 'TX',
-      landform: 'sky_island_desert',
-      climateNote: 'Arid West Texas ranges and desert scrub with sparse fixed reference stations.',
-    }
-  }
-
-  // 5. Rocky Mountains & Intermountain West (ID / UT / MT / WY / CO)
-  if (lon <= -102.05) {
-    if (lat >= 42.0 && lon <= -111.05) {
-      const stateCode = lat >= 45.2 && lon > -114.8 ? 'MT' : 'ID'
-      return {
-        name: stateCode === 'ID' ? 'Sawtooth & Clearwater Canyons' : 'Northern Rockies Timber Canyons',
-        stateCode,
-        landform: 'rocky_front_range',
-        climateNote: 'Steep rocky canyons restricting low-elevation satellite sky-view and channeling dry winds.',
-      }
-    }
-    if (lat < 42.0 && lon <= -109.05) {
-      return {
-        name: 'Wasatch & Colorado Plateau',
-        stateCode: 'UT',
-        landform: 'rocky_front_range',
-        climateNote: 'High-relief canyon walls and sage-to-conifer elevation bands with variable sky-view.',
-      }
-    }
-    const stateCode = lat >= 45.0 ? 'MT' : lat >= 41.0 ? 'WY' : 'CO'
-    return {
-      name:
-        stateCode === 'CO'
-          ? 'Front Range Granite Canyons'
-          : stateCode === 'WY'
-            ? 'Greater Yellowstone Plateau'
-            : 'Northern Rockies Timber Canyons',
+      name: stateCode === 'CO' ? 'Front Range Granite Canyons' : 'Northern Rockies Timber Canyons',
       stateCode,
       landform: 'rocky_front_range',
       climateNote: 'Steep rocky canyons restricting low-elevation satellite sky-view and channeling dry winds.',
     }
   }
-
-  // 6. Central Plains, Texas, Gulf Coast & Interior Highlands (lon in (-102.05, -88.5])
-  if (lon <= -88.5) {
-    if (lat < 33.0) {
-      if (lon <= -94.0) {
-        return {
-          name: lon <= -96.5 ? 'Edwards Plateau & Hill Country' : 'East Texas Piney Woods',
-          stateCode: 'TX',
-          landform: 'appalachian_piedmont',
-          climateNote: 'Broad limestone hills and wooded corridors requiring rapid vehicle coverage sweeps.',
-        }
-      }
-      if (lon <= -91.0 || lat < 31.0) {
-        return {
-          name: 'Gulf Coastal Bayou & Pinewoods',
-          stateCode: 'LA',
-          landform: 'appalachian_piedmont',
-          climateNote: 'Lowland pine flatwoods and coastal marsh corridors with rapid afternoon humidity swings.',
-        }
-      }
-      return {
-        name: 'Lower Mississippi Pine Belt',
-        stateCode: 'MS',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Rolling pine-hardwood uplands and river valleys requiring wide volunteer sweeps.',
-      }
-    }
-    if (lat < 37.0) {
-      if (lon <= -94.5) {
-        return {
-          name: 'Cross Timbers & Osage Hills',
-          stateCode: 'OK',
-          landform: 'appalachian_piedmont',
-          climateNote: 'Oak-savanna transition and dry grassland corridors exposed to plains wind shifts.',
-        }
-      }
-      if (lon <= -90.0) {
-        return {
-          name: 'Ozark & Ouachita Highlands',
-          stateCode: 'AR',
-          landform: 'appalachian_piedmont',
-          climateNote: 'Forested highland ridges and narrow river hollows across the Interior Highlands.',
-        }
-      }
-      return {
-        name: 'Mississippi Alluvial Uplands',
-        stateCode: 'MS',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Wooded upland ridges and river corridors across the Mid-South.',
-      }
-    }
-    if (lat < 40.0) {
-      const stateCode = lon <= -94.6 ? 'KS' : 'MO'
-      return {
-        name: stateCode === 'KS' ? 'Flint Hills & Central Plains' : 'Ozark Border & River Bluffs',
-        stateCode,
-        landform: 'appalachian_piedmont',
-        climateNote: 'Rolling tallgrass and wooded river bluffs requiring broad corridor sweeps.',
-      }
-    }
-    if (lat < 43.0) {
-      const stateCode = lon <= -96.0 ? 'NE' : 'IA'
-      return {
-        name: stateCode === 'NE' ? 'Sandhills & Platte Valley' : 'Upper Midwest Loess Hills',
-        stateCode,
-        landform: 'appalachian_piedmont',
-        climateNote: 'Broad upland ridges and wooded river valleys requiring rapid commuter coverage.',
-      }
-    }
-    if (lon <= -96.5) {
-      const stateCode = lat >= 45.9 ? 'ND' : 'SD'
-      return {
-        name: stateCode === 'SD' ? 'Black Hills & Northern Plains' : 'Northern Prairie Uplands',
-        stateCode,
-        landform: 'appalachian_piedmont',
-        climateNote: 'Wind-swept plains and forested upland islands with wide station spacing.',
-      }
-    }
+  // Plains / Texas Hill Country / Interior Highlands
+  if (lon > -102.5 && lon <= -88.0) {
+    const stateCode = lat < 33.5 ? 'TX' : lat < 37.5 ? 'AR' : lat < 43.0 ? 'NE' : 'MN'
     return {
-      name: 'Boundary Waters Boreal Lakes',
-      stateCode: 'MN',
-      landform: 'alpine_conifer_basin',
-      climateNote: 'Glacial lakes and dense northern conifer forests with strong canopy signal attenuation.',
-    }
-  }
-
-  // 7. Great Lakes & Ohio Valley (lon in (-88.5, -80.5] and lat >= 37.0)
-  if (lon <= -80.5 && lat >= 37.0) {
-    if (lat >= 41.7 && lon > -87.0 && lon <= -82.4) {
-      return {
-        name: 'Great Lakes Pine Barrens',
-        stateCode: 'MI',
-        landform: 'alpine_conifer_basin',
-        climateNote: 'Lake-effect timberlands and jack-pine barrens with dense seasonal needle cover.',
-      }
-    }
-    if (lon <= -87.5) {
-      return {
-        name: lat >= 42.5 ? 'Driftless Pine & Oak Ridges' : 'Midwest Prairie & River Corridor',
-        stateCode: lat >= 42.5 ? 'WI' : 'IL',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Wooded river corridors and agricultural-forest interfaces across the Midwest.',
-      }
-    }
-    if (lon <= -84.8) {
-      return {
-        name: 'Wabash & Lake Michigan Basin',
-        stateCode: 'IN',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Mixed hardwood valleys and lowland corridors with commuter road networks.',
-      }
-    }
-    if (lat < 39.0) {
-      return {
-        name: 'Cumberland Plateau & Ridges',
-        stateCode: 'KY',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Steep Appalachian hollows and dense mixed-oak ridges.',
-      }
-    }
-    return {
-      name: 'Western Appalachian Foothills',
-      stateCode: 'OH',
-      landform: 'appalachian_piedmont',
-      climateNote: 'Rolling hardwood foothills and broad valley road corridors.',
-    }
-  }
-
-  // 8. Southeastern U.S. (lon > -88.5 and lat < 37.0)
-  if (lat < 37.0) {
-    if (lat < 31.0 && lon > -87.6) {
-      return {
-        name: 'Southeastern Pine Flatwoods',
-        stateCode: 'FL',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Sandy pine flatwoods and palmetto scrub with rapid surface fuel drying.',
-      }
-    }
-    if (lon <= -85.0 && lat < 35.0) {
-      return {
-        name: 'Gulf Coastal Pine Belt',
-        stateCode: 'AL',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Rolling pine-oak uplands and Gulf coastal plain timber corridors.',
-      }
-    }
-    if (lon <= -81.0 && lat < 35.0) {
-      return {
-        name: 'Piedmont & Longleaf Pine Belt',
-        stateCode: 'GA',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Southern Piedmont ridges and longleaf pine corridors with high seasonal fuel loads.',
-      }
-    }
-    if (lat < 35.0) {
-      return {
-        name: 'Carolina Sandhills & Coastal Plain',
-        stateCode: 'SC',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Coastal plain pine forests and sandhill ridges requiring distributed sampling.',
-      }
-    }
-    if (lon <= -84.3) {
-      return {
-        name: 'Cumberland & Smoky Foothills',
-        stateCode: 'TN',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Forested Appalachian ridges and steep valleys with strong canopy attenuation.',
-      }
-    }
-    if (lat < 36.6) {
-      return {
-        name: 'Blue Ridge & Piedmont Ridges',
-        stateCode: 'NC',
-        landform: 'appalachian_piedmont',
-        climateNote: 'Rolling forested ridges and winding river valleys with dense deciduous/pine canopy.',
-      }
-    }
-    return {
-      name: 'Blue Ridge & Shenandoah Ridges',
-      stateCode: 'VA',
-      landform: 'appalachian_piedmont',
-      climateNote: 'Appalachian hardwood ridges and valley corridors with variable canopy moisture.',
-    }
-  }
-
-  // 9. Mid-Atlantic & Northeast (lon > -80.5 and lat >= 37.0)
-  if (lat < 39.6) {
-    const stateCode = lat < 38.8 && lon <= -77.0 ? 'VA' : 'MD'
-    return {
-      name: 'Chesapeake & Blue Ridge Foothills',
+      name:
+        stateCode === 'TX'
+          ? 'Edwards Plateau & Hill Country'
+          : stateCode === 'MN'
+            ? 'Boundary Waters Boreal Lakes'
+            : 'Interior Highlands & Prairies',
       stateCode,
-      landform: 'appalachian_piedmont',
-      climateNote: 'Wooded piedmont ridges and dense suburban-forest interfaces.',
+      landform: stateCode === 'MN' ? 'alpine_conifer_basin' : 'appalachian_piedmont',
+      climateNote: 'Broad upland ridges and wooded corridors requiring rapid vehicle coverage sweeps.',
     }
   }
-  if (lat < 41.0 && lon > -75.5) {
-    return {
-      name: 'Atlantic Coastal Pine Barrens',
-      stateCode: 'NJ',
-      landform: 'appalachian_piedmont',
-      climateNote: 'Sandy pitch-pine barrens with rapid post-rain surface fuel drying.',
-    }
-  }
-  if (lat < 42.0 && lon <= -75.0) {
-    return {
-      name: 'Appalachian Ridge & Valley',
-      stateCode: 'PA',
-      landform: 'appalachian_piedmont',
-      climateNote: 'Parallel forested ridges and valley highways with seasonal leaf-off shifts.',
-    }
-  }
-  if (lat < 45.0 && lon <= -73.3) {
-    return {
-      name: 'Adirondack & Catskill Uplands',
-      stateCode: 'NY',
-      landform: 'appalachian_piedmont',
-      climateNote: 'Northern hardwood and spruce-fir mountain basins with scattered road corridors.',
-    }
-  }
-  if (lat >= 43.0 && lon > -71.1) {
-    return {
-      name: 'Northern Appalachian Timberlands',
-      stateCode: 'ME',
-      landform: 'appalachian_piedmont',
-      climateNote: 'Expansive boreal spruce-fir ridges and remote timber access roads.',
-    }
-  }
+  // Eastern U.S. (Appalachians / Blue Ridge / Southeast Pine Barrens / Northeast)
+  const stateCode = lat < 31.5 ? 'FL' : lat < 36.5 ? 'NC' : lat < 41.0 ? 'PA' : 'ME'
   return {
-    name: 'New England Forested Uplands',
-    stateCode: 'MA',
+    name:
+      stateCode === 'FL'
+        ? 'Southeastern Pine Flatwoods'
+        : stateCode === 'ME'
+          ? 'Northern Appalachian Timberlands'
+          : 'Blue Ridge & Piedmont Ridges',
+    stateCode,
     landform: 'appalachian_piedmont',
-    climateNote: 'Rolling pine-hardwood hills and dense commuter road networks.',
+    climateNote: 'Rolling forested ridges and winding river valleys with dense deciduous/pine canopy.',
   }
 }
 

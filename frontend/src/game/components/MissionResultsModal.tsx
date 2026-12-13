@@ -7,7 +7,6 @@ import type { GameState, ScenarioId } from '../models/types.ts'
 import { ACHIEVEMENTS } from '../engine/ScoringEngine.ts'
 
 import { CAMPAIGN_LEVELS } from '../scenarios/presets.ts'
-import { NetworkTrajectoryChart } from './TelemetryCharts.tsx'
 
 interface MissionResultsModalProps {
   state: GameState
@@ -73,37 +72,6 @@ export function MissionResultsModal({
             <X size={20} />
           </button>
         </div>
-
-        {/* Campaign Chapter Debrief Narrative */}
-        {state.scenario.narrative && phase !== 'active' && (
-          <div
-            style={{
-              marginTop: 12,
-              padding: '10px 13px',
-              borderRadius: 11,
-              background: phase === 'won' ? '#edf6f0' : '#fff7f2',
-              border: `1px solid ${phase === 'won' ? '#86cb9f' : '#f7b698'}`,
-              fontSize: 12.5,
-              color: '#1e3a36',
-              lineHeight: 1.5,
-            }}
-          >
-            <strong style={{ color: phase === 'won' ? '#123B32' : '#9A3412', display: 'block', marginBottom: 2 }}>
-              {state.scenario.narrative.chapterLabel} · Field Debrief
-            </strong>
-            {phase === 'won' ? state.scenario.narrative.debriefWin : state.scenario.narrative.debriefLoss}
-          </div>
-        )}
-
-        {/* Coverage & Uncertainty Trajectory */}
-        {state.metricsHistory.length > 1 && (
-          <section style={{ marginTop: 14 }}>
-            <NetworkTrajectoryChart
-              history={state.metricsHistory}
-              targetCoveragePct={state.scenario.objectives.targetCoveragePct}
-            />
-          </section>
-        )}
 
         {/* Reproducible Head-to-Head Comparison */}
         {baselineComparison && (

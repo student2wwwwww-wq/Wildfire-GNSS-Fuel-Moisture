@@ -10,7 +10,7 @@ async function snapshot<T>(name: string): Promise<T> {
   return response.json()
 }
 
-type StatusEntry = { status?: string; latest_timestamp?: string | null; ingested?: string | null }
+type StatusEntry = { status?: string; latest_timestamp?: string | null; ingested?: number }
 type Network = {
   sources: unknown[]
   sites: Record<string, SitesResponse>
@@ -73,7 +73,7 @@ export async function publicRequest(path: string, init?: RequestInit): Promise<u
         merged.firms = {
           ...(merged.firms ?? {}),
           status: 'live',
-          ingested: live.fetchedAt ?? live.firmsCa[0].time,
+          ingested: live.firmsCa.length,
           latest_timestamp: live.firmsCa[0].time,
         }
       }
@@ -81,7 +81,7 @@ export async function publicRequest(path: string, init?: RequestInit): Promise<u
         merged.calfire = {
           ...(merged.calfire ?? {}),
           status: 'live',
-          ingested: live.fetchedAt ?? live.calfire[0].time,
+          ingested: live.calfire.length,
           latest_timestamp: live.calfire[0].time,
         }
       }

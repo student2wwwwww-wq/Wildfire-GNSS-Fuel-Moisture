@@ -30,19 +30,6 @@ const LEVEL_1: ScenarioConfig = {
   briefing:
     'Coastal chaparral ridges above Santa Barbara are entering a dry spell. Deploy volunteer vehicles into unmonitored foothill lots and verify one dry chaparral pocket.',
   recommendedSpecialtyTip: 'Aurora Sedan sweeps coastal corridors fast; Drift EV slashes uncertainty per credit.',
-  narrative: {
-    chapterLabel: 'Chapter 1 of 5 · Coastal Interface',
-    dispatchCaller: 'Santa Barbara WUI Field Coordinator',
-    headlineGap:
-      'After the headlines fade, coastal marine moisture hides steep drying on south-facing chaparral ridges just 8 km inland — where fixed GNSS-IR stations do not reach.',
-    operationalOrder:
-      'Deploy RAW_OBSERVABLES volunteers into foothill blind spots to lift coverage above 58%, reduce uncertainty σ ≤ 0.64, and guide 1 field crew to verify a dry pocket.',
-    scienceFocus: 'Blind-spot detection, 15s dual-receiver calibration, and unknown-vs-dry distinction.',
-    debriefWin:
-      'Coastal foothill blind spots mapped and verified. Next dispatch: dense high-alpine conifer canopy in the Sierra Nevada Basin, where heavy foliage multipath tests receiver SNR.',
-    debriefLoss:
-      'Coastal ridges stayed partially unobserved before the window closed. Spread Aurora Sedan and Drift EV into unmonitored foothill overlooks first, then dispatch field verification.',
-  },
   seed: 202601,
   budgetCredits: 48,
   timeLimitMin: 95,
@@ -82,19 +69,6 @@ const LEVEL_2: ScenarioConfig = {
   briefing:
     'Dense high-alpine pine canopy around the Sierra lake basin attenuates GNSS signals and creates heavy multipath noise. Balance 4×4 moisture specialists against fast lake-rim scouts.',
   recommendedSpecialtyTip: 'Boreal SUV (1.45× canopy SNR) excels under dense Sierra conifers.',
-  narrative: {
-    chapterLabel: 'Chapter 2 of 5 · Alpine Conifer Canopy',
-    dispatchCaller: 'Sierra Basin Timber Moisture Lead',
-    headlineGap:
-      'Around high-elevation conifer lakes, dense pine crowns reflect L-band signals and degrade low-grade receivers — leaving upper timber slopes unmonitored between manual oven-dry trips.',
-    operationalOrder:
-      'Send Boreal SUV (1.45× canopy SNR) onto wooded 4×4 ridge trailheads while paved commuters ring the shoreline. Confirm 2 dry timber pockets before the high-altitude dry spell intensifies.',
-    scienceFocus: 'Canopy signal attenuation SNR, multipath QC screening, and 4×4 trailhead routing.',
-    debriefWin:
-      'High-alpine conifer slopes reconstructed despite canopy multipath. Next dispatch: Colorado Front Range canyons, where granite walls occlude low-angle satellites and a fixed station fails.',
-    debriefLoss:
-      'Canopy multipath and tight timing left alpine blind spots open. Prioritize Boreal SUV on dense forest trailheads and 10-minute windows for stronger √(valid epochs) precision.',
-  },
   seed: 391202,
   budgetCredits: 54,
   timeLimitMin: 115,
@@ -140,19 +114,6 @@ const LEVEL_3: ScenarioConfig = {
   briefing:
     'Steep granite walls above Boulder block low-elevation GPS satellites while the high-divide fixed station faces telemetry failure. Deploy canyon-capable receivers to maintain sky-view.',
   recommendedSpecialtyTip: 'Canyon Pickup tracks down to 10° elevation & resists 65% of canyon multipath loss.',
-  narrative: {
-    chapterLabel: 'Chapter 3 of 5 · Canyon Occlusion & Outage',
-    dispatchCaller: 'Front Range Telemetry Operations',
-    headlineGap:
-      'When a fixed high-divide GNSS reference station drops offline in steep Rocky Mountain canyons, entire western drainages turn dark unless mobile receivers bridge the gap.',
-    operationalOrder:
-      'Prepare for the T+24m station outage in the western canyons. Position Canyon Pickup (10° elevation mask, 65% multipath resistance) in steep granite corridors and confirm 2 dry zones.',
-    scienceFocus: 'Low-elevation satellite skyplot masking, station-outage resilience, and dynamic redeployment.',
-    debriefWin:
-      'Mobile volunteers bridged the fixed-station outage under steep granite walls. Next dispatch: the Columbia River Gorge, where one volcanic crest separates wet firs from arid steppe.',
-    debriefLoss:
-      'The High Divide station outage widened uncertainty across western canyons. Keep reserve budget to redeploy Canyon Pickup and Drift EV right after T+24m.',
-  },
   seed: 401053,
   budgetCredits: 56,
   timeLimitMin: 120,
@@ -208,19 +169,6 @@ const LEVEL_4: ScenarioConfig = {
   briefing:
     'The Cascade Crest splits lush western Douglas fir forests from arid eastern sagebrush across one river gorge. Track the sharp west-to-east moisture gradient and confirm east-slope anomalies.',
   recommendedSpecialtyTip: 'Pair Aurora Sedan (long freshness on east highway) with Boreal SUV on west slopes.',
-  narrative: {
-    chapterLabel: 'Chapter 4 of 5 · Extreme Rain Shadow',
-    dispatchCaller: 'Columbia Gorge Transect Coordinator',
-    headlineGap:
-      'Within 35 kilometers along the Cascade rain shadow, vegetation shifts from soaked coastal firs to cured eastern grasslands — causing fixed valley stations to misrepresent ridge gradients.',
-    operationalOrder:
-      'Capture both sides of the gorge gradient before the T+36m east-wind drying corridor hits. Pair Aurora Sedan’s long temporal freshness with Boreal SUV on forested ridges.',
-    scienceFocus: 'Sharp spatial moisture gradients, observation freshness decay, and cross-biome sampling.',
-    debriefWin:
-      'Rain-shadow moisture transect captured and ground-truthed. Final chapter: Arizona’s Mogollon Sky Islands — sparse desert roads, wide station gaps, and a lean credit budget.',
-    debriefLoss:
-      'Rapid east-gorge drying outpaced stale observations. Refresh eastern overlook sites after T+36m and send field teams only to high-confidence dry clusters.',
-  },
   seed: 451214,
   budgetCredits: 58,
   timeLimitMin: 120,
@@ -267,19 +215,6 @@ const LEVEL_5: ScenarioConfig = {
   briefing:
     'Isolated ponderosa pine Sky Islands rise above arid Arizona desert basins with sparse roads and wide station gaps. Stretch a tight budget to reach 68% coverage and beat random volunteering.',
   recommendedSpecialtyTip: 'Drift EV gives peak Δσ per credit; Canyon Pickup reaches elevated rim mesas.',
-  narrative: {
-    chapterLabel: 'Chapter 5 of 5 · Master Sky Islands Survey',
-    dispatchCaller: 'Mogollon Rim Interagency Liaison',
-    headlineGap:
-      'Elevated pine Sky Islands sit isolated above desert valleys with scarce fixed stations and long highway links — the ultimate test of whether directed volunteer parking beats random chance.',
-    operationalOrder:
-      'Reach 68% coverage and mean σ ≤ 0.53 on a strict 52-credit budget during a pre-monsoon heat dome. Maximize Δσ per credit with Drift EV and reach high mesas with 4×4 trucks.',
-    scienceFocus: 'Budget-constrained experimental design, diminishing repeat returns, and beating random fleets.',
-    debriefWin:
-      'Campaign complete across all five U.S. wildfire monitoring regimes! Explore any real U.S. coordinate or live NASA FIRMS hotspot corridor on the U.S. Map, or inspect real PBO H2O / Dryad evidence.',
-    debriefLoss:
-      'Sparse roads and budget constraints left mesa gaps unverified. Avoid stacking repeat visits on one lot; stretch Drift EV across wide blind spots and save 4×4 credits for rim mesas.',
-  },
   seed: 341115,
   budgetCredits: 52,
   timeLimitMin: 125,
@@ -335,15 +270,6 @@ export function buildCustomUsScenario(lat: number, lon: number, customTitle?: st
     centerLon: Number(lon.toFixed(4)),
     briefing: `Procedurally generated from (${lat.toFixed(2)}°N, ${Math.abs(lon).toFixed(2)}°W) using deterministic seed #${seed}. ${info.climateNote}`,
     recommendedSpecialtyTip: 'Match each vehicle’s specialty bars to the local terrain relief and canopy cover.',
-    narrative: {
-      chapterLabel: `U.S. Explorer · ${info.stateCode} Procedural Sector`,
-      dispatchCaller: `${info.stateCode} Regional Monitoring Desk`,
-      headlineGap: `Real U.S. coordinate (${lat.toFixed(2)}°N, ${Math.abs(lon).toFixed(2)}°W) paired with a deterministic SIMULATED terrain and synthetic vegetation moisture field (Seed #${seed}).`,
-      operationalOrder: `Deploy RAW_OBSERVABLES vehicles into local blind spots, inspect live NASA FIRMS context (if active nearby), and verify 2 synthetic dry anomalies.`,
-      scienceFocus: 'Deterministic coordinate-to-terrain synthesis and live satellite context separation.',
-      debriefWin: `Survey completed for ${info.name}, ${info.stateCode} (Seed #${seed}). Replay this exact coordinate or pick another U.S. hotspot corridor.`,
-      debriefLoss: `Window closed for ${info.name}, ${info.stateCode}. Try spreading Drift EV and Aurora Sedan first before dispatching field crews.`,
-    },
     seed,
     budgetCredits: 56,
     timeLimitMin: 115,
@@ -388,19 +314,6 @@ const SANDBOX_SCENARIO: ScenarioConfig = {
   centerLon: -119.82,
   briefing:
     'Experiment freely with fleet size, 5/10/20-minute observation windows, receiver quality, signal noise, satellite availability, and deterministic random seeds.',
-  narrative: {
-    chapterLabel: 'Open Science Sandbox Laboratory',
-    dispatchCaller: 'Firewatch Simulation Lab',
-    headlineGap:
-      'Controlled parameter-sweep environment for testing how fleet size, 5/10/20-minute dwell windows, receiver noise, and satellite visibility govern network uncertainty σ.',
-    operationalOrder:
-      'Tune parameters in the Sandbox Lab tab, replay any deterministic seed, and compare directed parking against fixed stations and random fleets.',
-    scienceFocus: 'Sensitivity analysis across window length, noise scale, receiver quality, and seed reproducibility.',
-    debriefWin:
-      'Sandbox sweep recorded. Compare your network metrics against the seeded random fleet baseline or modify noise/window parameters to re-test.',
-    debriefLoss:
-      'Sandbox session finished. Adjust fleet size or observation window duration in the Sandbox Lab tab to explore trade-offs.',
-  },
   seed: DEFAULT_SANDBOX_CONFIG.seed,
   budgetCredits: DEFAULT_SANDBOX_CONFIG.budgetCredits,
   timeLimitMin: DEFAULT_SANDBOX_CONFIG.timeLimitMin,

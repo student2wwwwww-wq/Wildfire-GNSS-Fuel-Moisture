@@ -3,10 +3,8 @@
 
 import { useState } from 'react'
 import {
-  BookOpen,
   CheckCircle2,
   Circle,
-  Flame,
   Radio,
   RotateCcw,
   Satellite,
@@ -20,24 +18,12 @@ import type {
   SandboxConfig,
   VehicleState,
 } from '../models/types.ts'
-import type { RegionalLiveFireSummary } from '../engine/firmsProjection.ts'
 import { expectedEpochsForDuration } from '../engine/ObservationEngine.ts'
 import { durationCost } from '../engine/VehicleEngine.ts'
 import { VehicleTopDownSprite } from '../rendering/VehicleRenderer.tsx'
-import {
-  AttenuationSeriesChart,
-  GnssSkyplotChart,
-  NetworkTrajectoryChart,
-} from './TelemetryCharts.tsx'
-
-export type RailTabId = 'fleet' | 'telemetry' | 'feed'
 
 interface FleetPanelProps {
   state: GameState
-  activeTab?: RailTabId
-  onChangeTab?: (tab: RailTabId) => void
-  liveFireSummary?: RegionalLiveFireSummary | null
-  onOpenBriefing?: () => void
   fieldDispatchMode: boolean
   onToggleFieldMode: () => void
   onSelectVehicle: (vehicleId: string) => void
@@ -57,10 +43,6 @@ const DURATIONS: Array<{ min: ParkingDurationMin; tag: string; detail: string }>
 
 export function FleetPanel({
   state,
-  activeTab,
-  onChangeTab,
-  liveFireSummary,
-  onOpenBriefing,
   fieldDispatchMode,
   onToggleFieldMode,
   onSelectVehicle,
@@ -71,12 +53,7 @@ export function FleetPanel({
   onDispatchFieldAtBestPriority,
   onApplySandbox,
 }: FleetPanelProps) {
-  const [internalTab, setInternalTab] = useState<RailTabId>('fleet')
-  const tab = activeTab ?? internalTab
-  const setTab = (next: RailTabId) => {
-    setInternalTab(next)
-    onChangeTab?.(next)
-  }
+  const [tab, setTab] = useState<'fleet' | 'telemetry' | 'feed'>('fleet')
   const [sandboxDraft, setSandboxDraft] = useState<SandboxConfig>(state.sandboxConfig)
 
   const selectedVehicle = state.vehicles.find((v) => v.id === state.selectedVehicleId) ?? state.vehicles[0]
@@ -129,37 +106,14 @@ export function FleetPanel({
       <div className="fw-rail-body">
         {tab === 'fleet' && (
           <>
-            {/* Compact Mission Objectives + Chapter Dossier Link */}
+            {/* Compact Mission Objectives */}
             <div className="fw-obj-box">
               <div className="fw-obj-header">
-                <strong>
-                  {state.scenario.narrative?.chapterLabel
-                    ? state.scenario.narrative.chapterLabel.split('·')[0].trim()
-                    : 'Mission Objectives'}
-                </strong>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {onOpenBriefing && (
-                    <button
-                      type="button"
-                      className="fw-mini-btn"
-                      onClick={onOpenBriefing}
-                      style={{ padding: '2px 7px', fontSize: 10.5, display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                      title="Open chapter field dispatch briefing"
-                    >
-                      <BookOpen size={11} />
-                      Brief
-                    </button>
-                  )}
-                  <span style={{ fontSize: 11, fontFamily: 'ui-monospace, monospace', color: '#123B32', fontWeight: 700 }}>
-                    {state.score.totalScore}/100
-                  </span>
-                </div>
+                <strong>Mission Objectives</strong>
+                <span style={{ fontSize: 11, fontFamily: 'ui-monospace, monospace', color: '#123B32' }}>
+                  Score {state.score.totalScore}/100
+                </span>
               </div>
-              {state.scenario.recommendedSpecialtyTip && (
-                <div style={{ fontSize: 10.8, color: '#2b5850', marginBottom: 6, lineHeight: 1.35 }}>
-                  ★ {state.scenario.recommendedSpecialtyTip}
-                </div>
-              )}
               <div className="fw-obj-list">
                 <div className={`fw-obj-row ${state.metrics.coveragePct >= obj.targetCoveragePct ? 'met' : ''}`}>
                   <span>
@@ -393,8 +347,8 @@ export function FleetPanel({
               </div>
               <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#5A3A2C', lineHeight: 1.4 }}>
                 {state.metrics.priorityCellsCount > 0
-                  ? `${state.metrics.priorityCellsCount} high-priority vegetation cells flagged. Dispatch a field crew to verify ground-truth moisture.`
-                  : 'Deploy RAW_OBSERVABLES vehicles into unmonitored blind spots to surface priority field-inspection locations.'}
+                  ? `${state.metrics.priorityCellsCount} high-priority chaparral cells flagged. Dispatch a field crew to verify ground-truth moisture.`
+                  : 'Deploy RAW_OBSERVABLES vehicles into chaparral blind spots to surface priority field-inspection locations.'}
               </p>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
@@ -509,59 +463,9 @@ export function FleetPanel({
                             .join(' · ')}
                         </div>
                       )}
-                      {sess.samples.length > 0 && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 9 }}>
-                          <GnssSkyplotChart
-                            samples={sess.samples}
-                            minElevationMaskDeg={selectedVehicle.spec.minElevationMaskDeg}
-                            vehicleName={selectedVehicle.spec.name}
-                          />
-                          <AttenuationSeriesChart samples={sess.samples} />
-                        </div>
-                      )}
                     </>
                   )
                 })()}
-              </div>
-            )}
-
-            {/* Live Network Coverage & Uncertainty Convergence Curve */}
-            <NetworkTrajectoryChart
-              history={state.metricsHistory}
-              targetCoveragePct={state.scenario.objectives.targetCoveragePct}
-              compact
-            />
-
-            {/* Live NASA FIRMS Situational Context Summary */}
-            {liveFireSummary && (
-              <div className="fw-inspector-card" style={{ background: '#fff9f7', borderColor: '#f3cfc1' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                  <strong style={{ color: '#991B1B', fontSize: 12 }}>
-                    <Flame size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />
-                    Live NASA FIRMS Context
-                  </strong>
-                  <span className="fw-prov-pill live">LIVE CONTEXT</span>
-                </div>
-                <p style={{ margin: '5px 0 0', fontSize: 11, color: '#4f3a33', lineHeight: 1.45 }}>
-                  {liveFireSummary.isLive ? (
-                    <>
-                      <strong>{liveFireSummary.inRegionFirmsCount}</strong> VIIRS 24h hotspot(s)
-                      {liveFireSummary.inRegionCalfireCount > 0 && (
-                        <> + <strong>{liveFireSummary.inRegionCalfireCount}</strong> active CAL FIRE</>
-                      )}{' '}
-                      in viewport · <strong>{liveFireSummary.nearby100KmCount}</strong> active within 100 km
-                      {liveFireSummary.nearestHotspot && (
-                        <>
-                          {' '}
-                          (nearest {liveFireSummary.nearestHotspot.distanceKm} km {liveFireSummary.nearestHotspot.bearing})
-                        </>
-                      )}
-                      . Switch to the <strong>Fire Context</strong> map layer to inspect markers. Context only — not an ignition forecast.
-                    </>
-                  ) : (
-                    'Offline mode active — running with deterministic simulated context corridors.'
-                  )}
-                </p>
               </div>
             )}
 

@@ -466,49 +466,6 @@ export interface GeneratedRegionMetadata {
   fieldRows: number
 }
 
-export interface ScenarioNarrative {
-  chapterLabel: string
-  dispatchCaller: string
-  headlineGap: string
-  operationalOrder: string
-  scienceFocus: string
-  debriefWin: string
-  debriefLoss: string
-}
-
-export interface MetricsPoint {
-  simMinute: number
-  coveragePct: number
-  meanUncertainty: number
-  validEpochs: number
-}
-
-export interface LiveHotspotProjection {
-  id: string
-  source: 'firms' | 'calfire'
-  lat: number
-  lon: number
-  x: number
-  y: number
-  time: string
-  frp?: number
-  brightTi4?: number
-  confidence?: string
-  daynight?: string
-  label?: string
-}
-
-export interface LiveHotspotCluster {
-  id: string
-  lat: number
-  lon: number
-  count: number
-  maxFrp: number
-  latestTime: string
-  regionLabel: string
-  stateCode: string
-}
-
 export interface ScenarioConfig {
   id: ScenarioId
   levelNumber?: number // 1..5 for campaign levels
@@ -522,7 +479,6 @@ export interface ScenarioConfig {
   centerLon: number
   briefing: string
   recommendedSpecialtyTip?: string
-  narrative?: ScenarioNarrative
   seed: number
   budgetCredits: number
   timeLimitMin: number
@@ -564,7 +520,6 @@ export interface UndoSnapshot {
   fieldTeamsRemaining: number
   inspections: FieldInspectionRecord[]
   sessionsHistory: ObservationSession[]
-  metricsHistory: MetricsPoint[]
   cellsSnapshot: Array<{
     observed: boolean
     observedByVehicle: boolean
@@ -605,7 +560,6 @@ export interface GameState {
   dynamicEvents: DynamicEvent[]
   initialMetrics: NetworkMetrics
   metrics: NetworkMetrics
-  metricsHistory: MetricsPoint[]
   score: ScoreBreakdown
   unlockedAchievements: AchievementId[]
   baselineComparison: BaselineComparison | null
