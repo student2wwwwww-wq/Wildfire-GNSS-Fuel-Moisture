@@ -116,6 +116,7 @@ export default function Dashboard() {
         if (active) setLoading(false)
       })
 
+    if (import.meta.env.MODE === 'judges') return () => { active = false }
     const es = new EventSource('/api/v1/events/stream?after=0')
     es.addEventListener('data-update', (evt) => {
       try {
@@ -161,7 +162,7 @@ export default function Dashboard() {
           disabled={loading}
         >
           <RefreshCw size={14} className={loading ? 'spin' : ''} />
-          <span>Refresh Live State</span>
+          <span>{import.meta.env.MODE === 'judges' ? 'Reload snapshot' : 'Refresh Live State'}</span>
         </button>
       </div>
 
@@ -338,13 +339,13 @@ export default function Dashboard() {
         <div className="col-lg-4">
           <div className="sci-card h-100 d-flex flex-column">
             <div className="sci-card-header">
-              <h3 className="h6 fw-bold mb-0">Live SSE Audit Stream</h3>
-              <span className="badge text-bg-light border mono">/api/v1/events/stream</span>
+              <h3 className="h6 fw-bold mb-0">{import.meta.env.MODE === 'judges' ? 'Data access' : 'Live SSE Audit Stream'}</h3>
+              {import.meta.env.MODE !== 'judges' && <span className="badge text-bg-light border mono">/api/v1/events/stream</span>}
             </div>
             <div className="sci-card-body flex-grow-1" style={{ maxHeight: 420, overflowY: 'auto' }}>
               {events.length === 0 ? (
                 <p className="small text-muted mb-0">
-                  Listening for replayable backend ingestion events...
+                  {import.meta.env.MODE === 'judges' ? 'This public snapshot includes historical data and fire context. Live ingestion, device records and the audit stream remain on the research server.' : 'Listening for replayable backend ingestion events...'}
                 </p>
               ) : (
                 <div className="d-flex flex-column gap-2">

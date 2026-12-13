@@ -137,7 +137,7 @@ export default function GeospatialMap() {
 
         <div className="sci-card-body p-2">
           {loading ? (
-            <div className="p-5 text-center text-muted small">Loading WGS84 layers from PostGIS...</div>
+            <div className="p-5 text-center text-muted small">Loading WGS84 layers...</div>
           ) : (
             <div className="map-container">
               <MapContainer

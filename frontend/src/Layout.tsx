@@ -19,9 +19,10 @@ export default function Layout() {
   const [healthError, setHealthError] = useState<string | null>(null)
   const [sseState, setSseState] = useState<'connecting' | 'open' | 'closed'>('connecting')
   const [showTokenBox, setShowTokenBox] = useState(false)
-  const [tokenDraft, setTokenDraft] = useState(getSessionToken())
+  const [tokenDraft, setTokenDraft] = useState(import.meta.env.MODE === 'judges' ? '' : getSessionToken())
 
   useEffect(() => {
+    if (import.meta.env.MODE === 'judges') return
     let active = true
     fetchHealth()
       .then((h) => {
@@ -69,14 +70,14 @@ export default function Layout() {
             <NavLink to="/hardware"><Radio/>Hardware</NavLink>
             <NavLink to="/overview">Overview</NavLink>
           </nav>
-          <button type="button" onClick={() => setShowTokenBox(v => !v)}
+          {import.meta.env.MODE === 'judges' ? <NavLink to="/project">Project</NavLink> : <button type="button" onClick={() => setShowTokenBox(v => !v)}
             title={healthError || 'API authentication and stream status'}>
             {health && sseState === 'open' ? <Wifi size={16} color="#71e0bf"/> : <WifiOff size={16}/>}
             {health ? (sseState === 'open' ? 'Connected' : 'API online') : healthError ? 'Offline' : 'Connecting'}
             <KeyRound size={13}/>
-          </button>
+          </button>}
         </header>
-        {showTokenBox && (
+        {import.meta.env.MODE !== 'judges' && showTokenBox && (
           <form
             onSubmit={handleSaveToken}
             className="bg-white border-bottom px-4 py-2 d-flex align-items-center gap-2 flex-wrap"
@@ -110,6 +111,7 @@ export default function Layout() {
         )}
 
         <main className="content-scroll">
+          {import.meta.env.MODE === 'judges' && <div className="public-note">Public edition · Historical data snapshot · Simulations run in your browser</div>}
           <Outlet />
         </main>
       </div>

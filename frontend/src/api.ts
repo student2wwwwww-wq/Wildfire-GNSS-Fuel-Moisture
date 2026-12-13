@@ -31,6 +31,10 @@ export function setSessionToken(token: string): void {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (import.meta.env.MODE === 'judges') {
+    const { publicRequest } = await import('./publicRequest')
+    return publicRequest(path, init) as Promise<T>
+  }
   const headers = new Headers(init?.headers)
   const token = getSessionToken()
   if (token && !headers.has('Authorization')) {

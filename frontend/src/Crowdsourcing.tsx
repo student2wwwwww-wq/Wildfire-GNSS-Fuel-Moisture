@@ -245,6 +245,7 @@ export default function Crowdsourcing() {
         </div>
         <p className="text-muted small mb-0">
           Change fleet size, parking time and travel patterns. Then compare how well short stops reconstruct a midday signal.
+          {import.meta.env.MODE === 'judges' && ' Presets use cached Python results. Custom runs load Pyodide 0.27.7 and scikit-learn in your browser on first use. Model scores may vary across runtimes.'}
         </p>
       </div>
 
@@ -413,7 +414,7 @@ export default function Crowdsourcing() {
                 disabled={simLoading}
               >
                 <Play size={14} />
-                <span>{simLoading ? 'Running Backend Simulation...' : 'Run Crowdsourcing Simulation'}</span>
+                <span>{simLoading ? 'Running simulation...' : 'Run Crowdsourcing Simulation'}</span>
               </button>
             </div>
           </div>

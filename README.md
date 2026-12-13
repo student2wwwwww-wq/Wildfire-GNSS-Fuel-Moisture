@@ -2,7 +2,9 @@
 
 **[Play the live demo](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/)** · [Explore the evidence](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/analysis) · [About the project](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/project)
 
-The public demo runs in your browser without a login. It includes the parking simulation and a snapshot of historical research results. The full field map, interactive database queries and FastAPI services run locally using the setup below.
+The public demo runs without a login. Explore the [field map](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/map), [simulation lab](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/crowdsourcing), [hardware plan](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/hardware) and [network overview](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/overview). Map layers and analysis filters use a historical PostGIS export. Custom simulations run the Python module in a browser worker using Pyodide 0.27.7. Cached presets use native Python. Numerical results can vary by runtime.
+
+To rebuild the public edition, start the local API and Vite with the populated public archive. From the repository root run `python -m scripts.export_judges`, then `npm --prefix frontend run build:judges`. Review the generated files under `frontend/dist/judges` before publishing. The public edition omits admin access, private hardware feeds, live ingestion and SSE. Use the local setup below for those services.
 
 > **After the headlines.**
 

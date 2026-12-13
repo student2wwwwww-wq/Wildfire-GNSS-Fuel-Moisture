@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:judges": "tsc -b && vite build --config vite.judges.ts",
+    "build:judges": "tsc -b && vite build --mode judges --config vite.judges.ts",
     "lint": "oxlint",
     "preview": "vite preview"
   },
