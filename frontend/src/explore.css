@@ -1,0 +1,26 @@
+.field-nav nav.mode-tabs{display:flex;gap:4px;background:#0b2426;border-radius:12px;padding:4px;margin:10px 0}
+.field-nav .mode-tabs a{height:38px;border:none;padding:0 24px;border-radius:9px;font-size:15px;font-weight:650}
+.field-nav .mode-tabs .active{background:#ff804f;color:#122d2c}
+.explore-nav{display:flex;gap:24px;background:white;justify-content:center;overflow:auto;flex-shrink:0;border-bottom:1px solid #d7e1dc}
+.explore-nav a{display:flex;align-items:center;gap:6px;padding:12px 0;color:#45645d;text-decoration:none;white-space:nowrap;font-size:14px;border-bottom:3px solid transparent}
+.explore-nav svg{width:16px}
+.explore-nav a.active{color:#135c47;border-color:#167c61;font-weight:700}
+.study-switch,.study-caption,.study-story{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.study-switch button{flex:1;text-align:left;min-width:210px;border:1px solid #cad8cf;padding:13px 18px;border-radius:12px;background:#fafbf8;color:#163931}
+.study-switch button[aria-pressed=true]{background:#164b41;color:white}
+.study-switch span{display:block;font-size:13px;margin-top:3px}
+.study-caption{font-size:14px;justify-content:space-between;color:#36625b}
+.study-story{border-left:4px solid #158056;background:#e4f1e7;padding:12px 18px;font-size:15px}
+.study-story span{flex:1 1 320px}
+.map-explorer{display:grid;grid-template-columns:minmax(0,1fr) 295px;gap:10px}
+.point-panel{grid-area:1/2;max-height:560px;overflow:auto;padding:12px;background:#f4f7f3;border-radius:12px;font-size:14px}
+.point-panel label{font-weight:700}
+.point-info{font-size:14px;overflow-wrap:anywhere;line-height:1.55;padding-top:10px;color:#173936}
+.point-info h3{font-size:20px;margin:6px 0 0;text-transform:capitalize}
+.point-info section{margin-top:12px;padding:12px 0;border-top:1px solid #ccdad5}
+.point-info .reading{font-size:25px;font-weight:700}
+.point-info small{font-size:13px;color:#526966}
+.point-info .btn-primary{color:white}
+.map-explorer .leaflet-interactive:hover{stroke:#142f32;stroke-width:3px}
+@media(max-width:940px){.field-nav nav.mode-tabs{width:auto;order:0;gap:3px}.field-nav .mode-tabs a{padding:0 12px}.explore-nav{padding:0 14px;justify-content:flex-start;gap:16px}.map-explorer{display:flex;flex-direction:column}.point-panel{order:2;max-height:unset}.map-explorer .map-container{height:50vh;min-height:330px}.field-nav:has(.mode-tabs){padding-top:0}}
+@media(max-width:550px){.field-nav .mode-tabs a{font-size:14px;padding:0 9px}.field-nav:has(.mode-tabs) a.field-logo{font-size:16px;gap:2px}.field-nav:has(.mode-tabs) button{font-size:0;gap:4px;padding:0}.field-nav:has(.mode-tabs)>a:last-child{font-size:12px}.study-switch button{min-width:100%}.explore-nav a{font-size:13px}.explore-nav svg{display:none}}

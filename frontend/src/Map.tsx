@@ -4,12 +4,55 @@ import {
   MapContainer,
   Polyline,
   Popup,
+  useMap,
   TileLayer,
 } from 'react-leaflet'
 import { AlertTriangle, Layers } from 'lucide-react'
 import { fetchFires, fetchSites } from './api'
 import { ModeBadge } from './components/ModeBadge'
 import type { FireRecord, SiteRecord } from './types'
+
+import { Link } from 'react-router-dom'
+import summaries from './stationSummary.json'
+
+const colors = {pbo:'#0369a1', dryad:'#047857', firms:'#c02626', calfire:'#b45309'}
+const titles = {pbo:'GNSS reflections', dryad:'Foliage samples', firms:'Satellite hotspot', calfire:'Fire incident'}
+type Layer = keyof typeof colors
+type Point = (SiteRecord | FireRecord) & {layer:Layer; name:string}
+function Focus({point}:{point:Point|null}){
+  const map=useMap()
+  useEffect(()=>{
+    if(point)map.flyTo([point.lat,point.lon],Math.max(map.getZoom(),10),{duration:0.45})
+  },[point,map])
+  return null
+}
+function PointDetails({point}:{point:Point}){
+  const rows=summaries.filter(r=>r.site_id===point.id)
+  return <div className="point-info">
+    <div className="eyebrow" style={{color:colors[point.layer]}}>{titles[point.layer]}</div>
+    <h3>{point.name}</h3>
+    <small>{point.lat.toFixed(4)}, {point.lon.toFixed(4)}</small>
+    {rows.map(row=>{
+      const nmri=row.metric==='NMRI'
+      const format=(n:number)=>nmri?n.toFixed(4):n.toFixed(1)+'%'
+      return <section key={row.metric}>
+        <b>{nmri?'PBO H2O · NMRI':row.metric.replaceAll('_',' ')+' · LFMC'}</b>
+        <div className="reading">{format(row.average)} <small>mean</small></div>
+        <div>Range {format(row.low)} to {format(row.high)}</div>
+        <div>{row.n.toLocaleString('en-US')} {nmri?'daily records':'field samples'}</div>
+        <small>{row.first} to {row.last}</small>
+      </section>
+    })}
+    {'time' in point ? <section>
+      <b>{point.layer==='firms'?'NASA FIRMS · VIIRS N20':'CAL FIRE'}</b>
+      <div>{point.layer==='firms'?'Detected':'Started'} {point.time.slice(0,16).replace('T',' ')} UTC</div>
+      {point.layer==='firms' && <div>Confidence: {String(point.metadata?.confidence??'Unavailable')}</div>}
+    </section> : <>
+      {!rows.length && <p>No archived summary for this station.</p>}
+      <Link className="btn btn-primary mt-2" to={point.layer==='pbo'?'/analysis?site='+encodeURIComponent(point.id)+'&radius=15000':'/analysis'}>{point.layer==='pbo'?'Compare nearby foliage · 15 km':'Explore the Chamise example'}</Link>
+    </>}
+  </div>
+}
 
 export default function GeospatialMap() {
   const [pboSites, setPboSites] = useState<SiteRecord[]>([])
@@ -59,6 +102,26 @@ export default function GeospatialMap() {
     return { ctdm, bitter }
   }, [pboSites, dryadSites])
 
+  const [selection,setSelection]=useState('pbo:pbo_h2o:ctdm')
+  const [focus,setFocus]=useState<Point|null>(null)
+  const points=useMemo(()=>{
+    const all:Point[]=[]
+    function add(layer:Layer,items:(SiteRecord|FireRecord)[]){
+      if(!layers[layer])return
+      items.forEach((p,i)=>{
+        const name='time' in p ? (layer==='firms'?'Hotspot '+(i+1):String(p.metadata?.name||'Incident '+(i+1))) : p.id.split(':')[1].replaceAll('_',' ')
+        all.push({...p,layer,name})
+      })
+    }
+    add('pbo',pboSites);add('dryad',dryadSites);add('firms',firmsFires);add('calfire',calfireFires)
+    return all
+  },[pboSites,dryadSites,firmsFires,calfireFires,layers])
+  const keyOf=(p:Point)=>p.layer+':'+p.id
+  const selected=points.find(p=>keyOf(p)===selection)??points.find(p=>p.id==='pbo_h2o:ctdm')??points[0]
+  function select(p:Point,zoom=false){
+    setSelection(keyOf(p))
+    if(zoom)setFocus({...p})
+  }
   return (
     <div className="d-flex flex-column gap-3">
       <div>
@@ -68,7 +131,7 @@ export default function GeospatialMap() {
           <ModeBadge mode="context" />
         </div>
         <p className="text-muted small mb-0">
-          Toggle fuel sampling sites, GNSS stations and fire reports to see where monitoring networks overlap.
+          Tap a colored point or pick a location from the list. Blue shows GNSS reflections, green shows fuel moisture, and red and orange show fire activity.
         </p>
       </div>
 
@@ -139,6 +202,19 @@ export default function GeospatialMap() {
           {loading ? (
             <div className="p-5 text-center text-muted small">Loading WGS84 layers...</div>
           ) : (
+            <div className="map-explorer">
+            <aside className="point-panel">
+              {selected ? <>
+                <label htmlFor="pick-station">Inspect a location</label>
+                <select className="form-select my-2" id="pick-station" value={keyOf(selected)} onChange={e=>select(points.find(p=>keyOf(p)===e.target.value)!,true)}>
+                  {(Object.keys(colors) as Layer[]).map(layer=>layers[layer] && <optgroup label={titles[layer]} key={layer}>
+                    {points.filter(p=>p.layer===layer).map(p=><option key={keyOf(p)} value={keyOf(p)}>{p.name}</option>)}
+                  </optgroup>)}
+                </select>
+                <PointDetails point={selected}/>
+                <button className="btn btn-sm btn-outline-dark mt-2" onClick={()=>select(selected,true)}>Zoom to point</button>
+              </> : <p>Turn on a layer to inspect locations.</p>}
+            </aside>
             <div className="map-container">
               <MapContainer
                 center={[34.75, -119.6]}
@@ -151,7 +227,7 @@ export default function GeospatialMap() {
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
 
-                {layers.closestLink && closestPair && (
+                {layers.closestLink && layers.dryad && layers.pbo && closestPair && (
                   <Polyline
                     positions={[
                       [closestPair.ctdm.lat, closestPair.ctdm.lon],
@@ -171,91 +247,16 @@ export default function GeospatialMap() {
                   </Polyline>
                 )}
 
-                {layers.pbo &&
-                  pboSites.map((s) => (
-                    <CircleMarker
-                      key={s.id}
-                      center={[s.lat, s.lon]}
-                      radius={7}
-                      pathOptions={{ color: '#0369a1', fillColor: '#0ea5e9', fillOpacity: 0.85, weight: 2 }}
-                    >
-                      <Popup>
-                        <div className="small">
-                          <strong>{s.id}</strong>
-                          <div>Category: Historical PBO H2O GNSS-IR NMRI</div>
-                          <div className="mono">
-                            {s.lat.toFixed(5)}, {s.lon.toFixed(5)}
-                          </div>
-                        </div>
-                      </Popup>
-                    </CircleMarker>
-                  ))}
-
-                {layers.dryad &&
-                  dryadSites.map((s) => (
-                    <CircleMarker
-                      key={s.id}
-                      center={[s.lat, s.lon]}
-                      radius={6}
-                      pathOptions={{ color: '#065f46', fillColor: '#10b981', fillOpacity: 0.85, weight: 2 }}
-                    >
-                      <Popup>
-                        <div className="small">
-                          <strong>{s.id.split(':')[1]}</strong>
-                          <div>Category: Historical Dryad Field LFMC</div>
-                          <div className="mono">
-                            {s.lat.toFixed(5)}, {s.lon.toFixed(5)}
-                          </div>
-                        </div>
-                      </Popup>
-                    </CircleMarker>
-                  ))}
-
-                {layers.firms &&
-                  firmsFires.map((f) => (
-                    <CircleMarker
-                      key={f.id}
-                      center={[f.lat, f.lon]}
-                      radius={5}
-                      pathOptions={{ color: '#991b1b', fillColor: '#ef4444', fillOpacity: 0.75, weight: 1.5 }}
-                    >
-                      <Popup>
-                        <div className="small">
-                          <strong>NASA FIRMS VIIRS N20 Hotspot</strong>
-                          <div>Category: Wildfire Context (not LFMC ground truth)</div>
-                          <div className="mono">Acq: {f.time}</div>
-                          <div>
-                            Confidence: <code>{String(f.metadata?.confidence ?? 'n/a')}</code>
-                          </div>
-                          <div className="mono">
-                            {f.lat.toFixed(4)}, {f.lon.toFixed(4)}
-                          </div>
-                        </div>
-                      </Popup>
-                    </CircleMarker>
-                  ))}
-
-                {layers.calfire &&
-                  calfireFires.map((f) => (
-                    <CircleMarker
-                      key={f.id}
-                      center={[f.lat, f.lon]}
-                      radius={4}
-                      pathOptions={{ color: '#92400e', fillColor: '#f59e0b', fillOpacity: 0.6, weight: 1 }}
-                    >
-                      <Popup>
-                        <div className="small">
-                          <strong>{String(f.metadata?.name || 'CAL FIRE Wildfire')}</strong>
-                          <div>Category: CAL FIRE Context Incident</div>
-                          <div className="mono">Started: {f.time}</div>
-                          <div className="mono">
-                            {f.lat.toFixed(4)}, {f.lon.toFixed(4)}
-                          </div>
-                        </div>
-                      </Popup>
-                    </CircleMarker>
-                  ))}
+                <Focus point={focus}/>
+                {points.map(p=>
+                  <CircleMarker key={keyOf(p)} center={[p.lat,p.lon]}
+                    radius={p===selected?11:p.layer==='pbo'||p.layer==='dryad'?8:6}
+                    pathOptions={{color:p===selected?'#142f32':'white',fillColor:colors[p.layer],weight:p===selected?3:1.5,fillOpacity:0.92}}
+                    eventHandlers={{click:()=>select(p)}}>
+                    <Popup maxHeight={260} minWidth={205}><PointDetails point={p}/></Popup>
+                  </CircleMarker>)}
               </MapContainer>
+            </div>
             </div>
           )}
         </div>

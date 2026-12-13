@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CartesianGrid,
   Legend,
@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { AlertTriangle, BarChart3, Play } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { fetchNmriLfmcCorrelation, fetchSites } from './api'
 import { ModeBadge } from './components/ModeBadge'
 import type { CorrelationResponse, CorrelationStats, SiteRecord } from './types'
@@ -58,144 +58,68 @@ function StatsRow({ label, stats }: { label: string; stats: CorrelationStats | u
 
 export default function Analysis() {
   const [pboSites, setPboSites] = useState<SiteRecord[]>([])
-  const [siteId, setSiteId] = useState('pbo_h2o:ctdm')
+  const [query] = useSearchParams()
+  const [siteId, setSiteId] = useState(query.get('site') || 'pbo_h2o:ctdm')
   const [species, setSpecies] = useState('chamise')
-  const [maxDistanceM, setMaxDistanceM] = useState(1000)
+  const [maxDistanceM, setMaxDistanceM] = useState(Number(query.get("radius")) || 2000)
   const [maxHours, setMaxHours] = useState(24)
-  const [allowUnknown, setAllowUnknown] = useState(false)
+  const [allowUnknown, setAllowUnknown] = useState(true)
   const [showRef79, setShowRef79] = useState(true)
-  const [response, setResult] = useState<CorrelationResponse | null>(null)
-  const requestId = useRef(0)
-  const current = JSON.stringify([siteId, species, maxDistanceM, maxHours, allowUnknown])
-  const [submitted, setSubmitted] = useState(current)
-  const result = submitted === current ? response : null
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  const runAnalysis = useCallback(
-    async (opts: {
-      site_id: string
-      species: string
-      max_distance_m: number
-      max_hours: number
-      allow_unknown: boolean
-    }) => {
-      const id = ++requestId.current
-      setSubmitted(JSON.stringify([opts.site_id, opts.species, opts.max_distance_m, opts.max_hours, opts.allow_unknown]))
-      setResult(null)
-      setLoading(true)
-      setError(null)
-      try {
-        const res = await fetchNmriLfmcCorrelation(opts)
-        if (id === requestId.current) setResult(res)
-      } catch (err) {
-        if (id === requestId.current) setError(err instanceof Error ? err.message : 'Correlation request failed')
-      } finally {
-        if (id === requestId.current) setLoading(false)
-      }
-    },
-    [],
-  )
+  const [retry, setRetry] = useState(0)
+  const key = JSON.stringify([siteId,species,maxDistanceM,maxHours,allowUnknown,retry])
+  const [answer,setAnswer] = useState<{key:string;data?:CorrelationResponse;error?:string}>()
+  const result = answer?.key === key ? answer.data : undefined
+  const [siteError,setSiteError] = useState(false)
 
   useEffect(() => {
     let active = true
-    fetchSites('pbo_h2o', 200)
-      .then((res) => {
-        if (active) setPboSites(res.sites)
-      })
-      .catch(() => {})
-    const initial = () => active && requestId.current === 0
-    fetchNmriLfmcCorrelation({
-      site_id: 'pbo_h2o:ctdm',
-      species: 'chamise',
-      max_distance_m: 1000,
-      max_hours: 24,
-      allow_unknown: false,
-    })
-      .then(res => {
-        if (initial()) setResult(res)
-      })
-      .catch(err => {
-        if (initial()) setError(err instanceof Error ? err.message : 'Correlation request failed')
-      })
-      .finally(() => {
-        if (initial()) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
+    fetchSites('pbo_h2o',200).then(res => {
+      if (active) setPboSites(res.sites)
+    }).catch(()=>{if(active)setSiteError(true)})
+    return ()=>{active=false}
+  },[])
 
-  const isRelaxed = maxDistanceM > 1000 || allowUnknown
+  useEffect(()=>{
+    let active = true
+    const timer = window.setTimeout(()=>{
+      fetchNmriLfmcCorrelation({site_id:siteId,species,max_distance_m:maxDistanceM,
+        max_hours:maxHours,allow_unknown:allowUnknown})
+        .then(data=>{if(active)setAnswer({key,data})})
+        .catch(()=>{if(active)setAnswer({key,error:'Could not load this comparison.'})})
+    },120)
+    return ()=>{active=false;window.clearTimeout(timer)}
+  },[siteId,species,maxDistanceM,maxHours,allowUnknown,key])
 
+  const featured = siteId==='pbo_h2o:ctdm' && species==='chamise' && maxHours===24
+  function preset(wide:boolean){
+    setSiteId('pbo_h2o:ctdm')
+    setSpecies('chamise')
+    setMaxDistanceM(wide?2000:1000)
+    setMaxHours(24)
+    setAllowUnknown(wide)
+  }
   return (
-    <div className="d-flex flex-column gap-4">
+    <div className="d-flex flex-column gap-3">
       <div>
-        <div className="d-flex align-items-center gap-2 flex-wrap mb-1">
-          <h2 className="h4 fw-bold mb-0">Do GNSS reflections track fuel moisture?</h2>
-          <ModeBadge mode="historical" label="REAL POSTGIS DATA" />
-        </div>
-        <p className="text-muted small mb-0">
-          Compare PBO H2O reflection records with historical Dryad foliage samples. Start at 1 km, then try 2 km to see how the sample changes.
-        </p>
+        <ModeBadge mode="historical" label="HISTORICAL STUDY" />
+        <h2 className="h4 fw-bold mt-2">Do GNSS reflections track fuel moisture?</h2>
+        <p>Compare a satellite reflection index (NMRI) with moisture measured in living foliage (LFMC). <Link to="/map">See the stations</Link></p>
       </div>
-
-      {/* Controls */}
-      <div className="sci-card">
-        <div className="sci-card-header">
-          <div className="d-flex align-items-center gap-2">
-            <BarChart3 size={16} color="#0284c7" />
-            <span className="fw-bold small">Match Policy Controls (<code>GET /api/v1/analysis/nmri-lfmc</code>)</span>
-          </div>
-          <div className="d-flex gap-2 flex-wrap">
-            <button
-              type="button"
-              className="btn btn-xs btn-outline-secondary py-1 px-2"
-              style={{ fontSize: '0.73rem' }}
-              onClick={() => {
-                setSiteId('pbo_h2o:ctdm')
-                setSpecies('chamise')
-                setMaxDistanceM(1000)
-                setMaxHours(24)
-                setAllowUnknown(false)
-                void runAnalysis({
-                  site_id: 'pbo_h2o:ctdm',
-                  species: 'chamise',
-                  max_distance_m: 1000,
-                  max_hours: 24,
-                  allow_unknown: false,
-                })
-              }}
-            >
-              Strict Default (1,000 m)
-            </button>
-            <button
-              type="button"
-              className="btn btn-xs btn-outline-primary py-1 px-2"
-              style={{ fontSize: '0.73rem' }}
-              onClick={() => {
-                setSiteId('pbo_h2o:ctdm')
-                setSpecies('chamise')
-                setMaxDistanceM(2000)
-                setMaxHours(24)
-                setAllowUnknown(true)
-                void runAnalysis({
-                  site_id: 'pbo_h2o:ctdm',
-                  species: 'chamise',
-                  max_distance_m: 2000,
-                  max_hours: 24,
-                  allow_unknown: true,
-                })
-              }}
-            >
-              Exploratory 2 km (ctdm · Chamise)
-            </button>
-          </div>
+      <div className="sci-card p-3">
+        <div className="study-switch">
+          <button aria-pressed={featured && maxDistanceM===2000 && allowUnknown} onClick={()=>preset(true)}>
+            <strong>2 km · Explore the data</strong>
+            <span>CTDM + Chamise · Includes incomplete metadata</span>
+          </button>
+          <button aria-pressed={featured && maxDistanceM===1000 && !allowUnknown} onClick={()=>preset(false)}>
+            <strong>1 km · Strict comparison</strong>
+            <span>Same sites · Requires complete metadata</span>
+          </button>
         </div>
-
-        <div className="sci-card-body">
-          <div className="row g-3 align-items-end">
-            <div className="col-md-3">
+        <details className="mt-3">
+          <summary>Customize station, species and matching rules</summary>
+          <div className="row g-3 mt-1">
+            <div className="col-md-4">
               <label className="form-label small fw-semibold mb-1">PBO H2O Station</label>
               <select
                 className="form-select form-select-sm mono"
@@ -255,25 +179,6 @@ export default function Analysis() {
                 ))}
               </select>
             </div>
-            <div className="col-md-2">
-              <button
-                type="button"
-                className="btn btn-sm btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-1"
-                disabled={loading}
-                onClick={() =>
-                  void runAnalysis({
-                    site_id: siteId,
-                    species,
-                    max_distance_m: maxDistanceM,
-                    max_hours: maxHours,
-                    allow_unknown: allowUnknown,
-                  })
-                }
-              >
-                <Play size={14} />
-                <span>{loading ? 'Running...' : 'Evaluate'}</span>
-              </button>
-            </div>
           </div>
 
           <div className="d-flex align-items-center gap-4 flex-wrap mt-3 small">
@@ -284,7 +189,7 @@ export default function Analysis() {
                 onChange={(e) => setAllowUnknown(e.target.checked)}
               />
               <span>
-                <code>allow_unknown=true</code> (required for public archives lacking per-sample footprint/uncertainty metadata)
+                Include records with missing footprint or uncertainty details
               </span>
             </label>
             {species === 'chamise' && (
@@ -298,43 +203,30 @@ export default function Analysis() {
               </label>
             )}
           </div>
-        </div>
+        </details>
       </div>
-
-      {isRelaxed && (
-        <div className="alert alert-warning py-2 small d-flex align-items-center gap-2 mb-0">
-          <AlertTriangle size={16} />
-          <span>
-            <strong>Exploratory comparison.</strong> Wider distances or incomplete metadata can bring different habitats into the same sample.
-          </span>
-        </div>
+      {siteError && <p role="alert">Station list unavailable. Refresh to retry.</p>}
+      <div className="study-caption" aria-live="polite">
+        <b>{siteId.split(':').at(-1)?.toUpperCase()} · {SPECIES.find(s=>s.id===species)?.label}</b>
+        <span>{maxDistanceM/1000} km · ±{maxHours} h · {allowUnknown?'Incomplete metadata included':'Complete metadata only'}</span>
+        {answer?.key!==key ? 'Updating…' : answer.error ? <button onClick={()=>setRetry(retry+1)}>{answer.error} Retry</button> : 'Updated automatically'}
+      </div>
+      {result?.status==='INSUFFICIENT_MATCHED_OBSERVATIONS' && (
+        <section className="sci-card p-4">
+          <h3>{result.matched_count} matched days</h3>
+          {siteId==='pbo_h2o:ctdm' && species==='chamise' && maxDistanceM===1000 &&
+            <p>The closest sampling site is 1.87 km away, outside the 1 km search radius.</p>}
+          {!allowUnknown && <p>The public archive also lacks some metadata required by strict matching.</p>}
+          <p>A correlation needs at least five matched days and variation in both measurements.</p>
+          <button className="btn btn-primary" onClick={()=>preset(true)}>Show the 2 km Chamise example</button>
+        </section>
       )}
-
-      {submitted && submitted !== current && (
-        <div role="status" className="alert alert-info mb-0">Filters changed. Click Evaluate to update the results.</div>
-      )}
-      {submitted === current && error && <div className="alert alert-danger py-2 small mb-0">{error}</div>}
-
-      {result && result.status === 'INSUFFICIENT_MATCHED_OBSERVATIONS' && (
-        <div className="sci-card">
-          <div className="sci-card-body text-center py-5">
-            <div className="badge text-bg-secondary fs-6 mono mb-2">
-              INSUFFICIENT_MATCHED_OBSERVATIONS
-            </div>
-            <p className="text-muted small mb-1">
-              Matched daily pairs: <strong className="mono">{result.matched_count}</strong> (minimum required: 5) for{' '}
-              <code>{result.site_id}</code> × <code>{result.species}</code> under current spatial-temporal policy.
-            </p>
-            <p className="text-muted small mb-0">
-              Try the 2 km preset for ctdm and Chamise. The nearest field site is 1.87 km away.
-            </p>
-          </div>
-        </div>
-      )}
-
       {result && result.status === 'OK' && (
         <>
-          {/* Summary KPI Row */}
+          <div className="study-story">
+            <strong>{result.matched_count} days of overlapping observations</strong>
+            <span>{featured && maxDistanceM===2000 ? 'The sites are 1.87 km apart. The relationship weakens after removing monthly averages, so seasonality matters.' : 'Compare the overall correlation with the monthly anomalies below to check the influence of seasonality.'}</span>
+          </div>
           <div className="row g-3">
             <div className="col-6 col-xl-3">
               <div className="sci-card">

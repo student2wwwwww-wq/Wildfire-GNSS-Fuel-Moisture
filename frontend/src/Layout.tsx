@@ -1,5 +1,6 @@
+import './explore.css'
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   Activity,
   BarChart3,
@@ -15,6 +16,7 @@ import { fetchHealth, getSessionToken, setSessionToken } from './api'
 import type { HealthResponse } from './types'
 
 export default function Layout() {
+  const { pathname } = useLocation()
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [healthError, setHealthError] = useState<string | null>(null)
   const [sseState, setSseState] = useState<'connecting' | 'open' | 'closed'>('connecting')
@@ -62,13 +64,9 @@ export default function Layout() {
       <div className="main-area">
         <header className="field-nav">
           <NavLink className="field-logo" to="/"><Flame size={27} fill="#ff713d" color="#ff713d"/>Firewatch <small>GNSS</small></NavLink>
-          <nav>
-            <NavLink to="/" end><Car/>Mission</NavLink>
-            <NavLink to="/map"><MapIcon/>Field map</NavLink>
-            <NavLink to="/analysis"><BarChart3/>Evidence</NavLink>
-            <NavLink to="/crowdsourcing"><Activity/>Simulation lab</NavLink>
-            <NavLink to="/hardware"><Radio/>Hardware</NavLink>
-            <NavLink to="/overview">Overview</NavLink>
+          <nav aria-label="Choose experience" className="mode-tabs">
+            <NavLink to="/" end><Car/>Play</NavLink>
+            <NavLink to="/map" className={pathname!=='/'?'active':''}><MapIcon/>Explore</NavLink>
           </nav>
           {import.meta.env.MODE === 'judges' ? <NavLink to="/project">Project</NavLink> : <button type="button" onClick={() => setShowTokenBox(v => !v)}
             title={healthError || 'API authentication and stream status'}>
@@ -77,6 +75,13 @@ export default function Layout() {
             <KeyRound size={13}/>
           </button>}
         </header>
+        {pathname!=='/' && <nav className="explore-nav" aria-label="Explore research">
+          <NavLink to="/map"><MapIcon/>Field map</NavLink>
+          <NavLink to="/analysis"><BarChart3/>Evidence</NavLink>
+          <NavLink to="/crowdsourcing"><Activity/>Simulation lab</NavLink>
+          <NavLink to="/hardware"><Radio/>Hardware</NavLink>
+          <NavLink to="/overview">Overview</NavLink>
+        </nav>}
         {import.meta.env.MODE !== 'judges' && showTokenBox && (
           <form
             onSubmit={handleSaveToken}
@@ -110,7 +115,7 @@ export default function Layout() {
           </form>
         )}
 
-        <main className="content-scroll">
+        <main key={pathname} className="content-scroll">
           {import.meta.env.MODE === 'judges' && <div className="public-note">Public edition · Historical data snapshot · Simulations run in your browser</div>}
           <Outlet />
         </main>
