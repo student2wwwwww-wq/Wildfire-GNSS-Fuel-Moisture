@@ -1,5 +1,20 @@
 # 2–3 Minute Live Demonstration Script
 
+## Public recording route (2 minutes 40 seconds)
+
+Open the [public demo](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/) before recording. Show only the browser. The following is a recording plan, not a submitted video.
+
+| Time | Screen and narration |
+|---|---|
+| 0:00–0:25 | Field map. After the headlines, a crew still has to choose where to sample foliage. Toggle fire context off to reveal the spacing of monitoring sites. |
+| 0:25–0:55 | Identify related work. NASA FIRMS tracks active fires, PBO H2O provides fixed-station GNSS products, and Varga and Jones publish fuel moisture data. Explain the gap in comparing nearby measurements and trying out additional stops. |
+| 0:55–1:30 | Evidence. Show zero strict matches. Switch to 2 km and explain that the preset also permits missing metadata. Show 245 historical matched days and how r drops from 0.664 to 0.351 after monthly centering. |
+| 1:30–2:00 | Mission. Park at North Ridge twice for five minutes each in a fresh game. Explain that the shift is synthetic and triggers a proposed field check. |
+| 2:00–2:25 | Simulation lab. Switch between fleet presets and point to changes in coverage. Explain the reconstruction target is a signal in dB. |
+| 2:25–2:40 | Hardware. Show the planned dual-receiver test. Identify the prior research concept, the software built during the event, and assistance from ChatGPT, Codex, Gemini and Antigravity. |
+
+## Alternative local walkthrough
+
 Target length: **2 min 45 sec**  
 Live URLs: Frontend `http://127.0.0.1:5173/` · Backend API `http://127.0.0.1:8000/api/v1/health`
 

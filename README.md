@@ -8,6 +8,20 @@ To rebuild the public edition, start the local API and Vite with the populated p
 
 > **After the headlines.**
 
+[Build timeline and evidence](docs/build_timeline.md) · [Demo recording guide](docs/demo_script.md)
+
+### Why does this matter?
+
+A field crew with one afternoon to collect foliage samples needs to decide where a visit will add information. A blank area between monitoring sites can hide a change in vegetation moisture. Our demo makes that sampling decision visible and shows where the available measurements cannot support a conclusion.
+
+### Who else is working on it?
+
+We compared [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) active fire detections, [PBO H2O](https://www.unavco.org/data/gps-gnss/derived-products/pbo-h2o/documentation/documentation.html) fixed-station products and [Varga and Jones on Dryad](https://doi.org/10.5061/dryad.rjdfn2zkw) field and modeled fuel moisture. We looked for a way to check whether nearby observations overlap in space and time, then experiment with extra sampling stops. We did not find that combined workflow in those three resources. This comparison is limited to those sources.
+
+### Why is 24 hours enough?
+
+Start with one historical station and species. Compare two matching policies, then test a parking strategy in a synthetic scenario. The next step is to compare paired receiver observations with field samples collected at the same site.
+
 When active-wildfire media coverage fades, the underlying fuel-moisture monitoring gap remains unresolved. In Southern California chaparral ecosystems, oven-dry Live Fuel Moisture Content (LFMC) sampling is accurate but labor-intensive, destructive, and sparse in space and time. The **GNSS Wildfire Intelligence Platform** investigates whether passive L-band GNSS microwave observations—paired ground-based GNSS Transmissometry (GNSS-T), fixed-site GNSS Interferometric Reflectometry (GNSS-IR / NMRI), and future opt-in automotive crowdsourcing—can help monitor vegetation water conditions continuously between headline wildfire events.
 
 This platform separates **real-time**, **historical**, **modeled**, **published-aggregate**, **wildfire-context**, **planned-hardware**, and **simulated** data across both its database schema and user interface. Fire incidents and satellite hotspots supply contextual awareness only; the platform makes **no** wildfire ignition or spread predictions and does not treat NMRI or GNSS attenuation as direct LFMC measurements.
@@ -48,7 +62,7 @@ To keep scientific attribution and competition provenance transparent:
 
 AI coding assistants were used during development under the researcher's direction, specifications, and review:
 
-- **ChatGPT / Codex**: Assisted with core backend software engineering, scientific processing module implementation and refinement, frontend stale-result and parameter-change safeguards, and drafting acceptance verification criteria (`docs/mvp_acceptance.md`).
+- **ChatGPT / Codex**: Assisted with backend engineering, scientific processing, interface checks, game design and implementation, browser-based simulations, public deployment, verification, and documentation.
 - **Gemini** and **Antigravity**: Assisted with repository inspection and specification compliance auditing, targeted backend fixes (`zenodo_nmri` status reporting, `valid_count`, `MISSING_GEOMETRY` QC, `UnverifiedVehicleAdapter`, configurable FIRMS `day_range`, `/api/v1/sites`, `/api/v1/analysis/crowdsourcing/demo`, explicit `EPSG:4326`/device provenance metadata), live NASA FIRMS and Southern California PBO H2O verification imports, building and verifying the React research dashboard and Crowdsourcing Demo Lab, documentation synchronization (`docs/handoff_report.md`, `docs/demo_script.md`), and end-to-end PostgreSQL/PostGIS test execution.
 - All scientific goals, hardware parameters, data-integrity rules, API credentials, and approval decisions belong to the human researcher. No synthetic observations were ever misrepresented as real field data.
 
