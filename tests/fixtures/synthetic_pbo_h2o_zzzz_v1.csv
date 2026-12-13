@@ -1,0 +1,9 @@
+# Synthetic PBO H2O fixture (NOT real station data)
+# Format modeled on PBO H2O Release 2.5
+# zzzz
+# 34.000000 242.000000 100.0 (Lat Lon Ht(m))
+# Release_version = 2.5
+# Date,raw_MP1rms (unit=m),clean_MP1rms(unit=m),Vegetation_QualFlg(valid=1),Veg_NMRI(unit=normalized)
+2025-06-01T12:00:00Z,0.31,0.29,1,0.14,
+2025-06-02T12:00:00Z,0.34,0.32,0,0.18,
+2025-06-03T12:00:00Z,,,0,,

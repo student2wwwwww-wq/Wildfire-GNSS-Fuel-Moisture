@@ -1,0 +1,46 @@
+# JetBrains
+.idea/
+*.iml
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# Frontend
+node_modules/
+coverage/
+*.tsbuildinfo
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+credentials/
+secrets/
+credentials*.json
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Local prompt specification
+Follow this prompt.md
+
+# Local research data
+/data/raw/
+/data/processed/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm

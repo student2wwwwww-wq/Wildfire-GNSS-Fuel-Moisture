@@ -1,0 +1,16 @@
+{
+  "batch_id": "synthetic-lfmc-fixture-1",
+  "mode": "historical",
+  "sample_id": "synthetic-chamise-001",
+  "species": "chamise",
+  "time": "2025-06-01T18:00:00Z",
+  "lat": 34.0,
+  "lon": -118.0,
+  "fresh_g": 9.0,
+  "dry_g": 5.0,
+  "replicate": 1,
+  "method": "synthetic-oven-dry-fixture",
+  "uncertainty": 1.5,
+  "material": "living",
+  "quality": true
+}

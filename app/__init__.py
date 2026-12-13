@@ -1,0 +1,1 @@
+"""GNSS Wildfire Intelligence Platform."""

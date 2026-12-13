@@ -1,0 +1,4 @@
+time,constellation,prn,signal,frequency_hz,cn0_dbhz,elevation,azimuth,quality,metadata
+2025-06-01T18:00:00Z,GPS,7,L1CA,1575420000,46.0,25.0,100.0,true,"{""synthetic"": true, ""role"": ""reference""}"
+2025-06-01T18:00:15Z,GPS,7,L1CA,1575420000,46.2,25.2,100.3,true,"{""synthetic"": true, ""role"": ""reference""}"
+2025-06-01T18:00:15Z,GPS,12,L1CA,1575420000,44.5,38.0,145.0,true,"{""synthetic"": true, ""role"": ""reference""}"

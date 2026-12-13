@@ -1,0 +1,56 @@
+{
+  "notice": "SYNTHETIC_FIXTURE_ONLY",
+  "profiles": [
+    {
+      "device_id": "synthetic-veh-unsupported",
+      "site_id": "synthetic-site",
+      "experiment_id": "synthetic-exp",
+      "lat": 34.0,
+      "lon": -118.0,
+      "kind": "vehicle",
+      "model": "UNSPECIFIED_OEM",
+      "opt_in": false,
+      "interface": null,
+      "fields": [],
+      "antenna": null,
+      "configuration": {}
+    },
+    {
+      "device_id": "synthetic-veh-pvt",
+      "site_id": "synthetic-site",
+      "experiment_id": "synthetic-exp",
+      "lat": 34.0,
+      "lon": -118.0,
+      "kind": "vehicle",
+      "model": "SYNTHETIC_PVT",
+      "opt_in": true,
+      "interface": "documented_nmea_pvt",
+      "fields": ["time", "lat", "lon"],
+      "antenna": "roof-sharkfin-synthetic",
+      "configuration": {"make": "synthetic", "model_year": 2025}
+    },
+    {
+      "device_id": "synthetic-veh-raw",
+      "site_id": "synthetic-site",
+      "experiment_id": "synthetic-exp",
+      "lat": 34.0,
+      "lon": -118.0,
+      "kind": "vehicle",
+      "model": "SYNTHETIC_RAW",
+      "opt_in": true,
+      "interface": "android_automotive_gnss",
+      "fields": [
+        "time",
+        "lat",
+        "lon",
+        "constellation",
+        "prn",
+        "signal",
+        "frequency_hz",
+        "cn0_dbhz"
+      ],
+      "antenna": "roof-sharkfin-synthetic",
+      "configuration": {"make": "synthetic", "model_year": 2025}
+    }
+  ]
+}
