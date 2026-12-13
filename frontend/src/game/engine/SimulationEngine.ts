@@ -12,14 +12,21 @@ import type {
   ScenarioConfig,
   ScenarioId,
   SimulationSpeed,
+  TechUpgradeId,
   UndoSnapshot,
   VehicleArchetypeId,
   VehicleState,
 } from '../models/types.ts'
 import { GRID_COLS, GRID_ROWS } from '../scenarios/santaBarbaraMap.ts'
 import { DEFAULT_SANDBOX_CONFIG, SCENARIOS, buildCustomUsScenario } from '../scenarios/presets.ts'
-import { buildSessionImpact, recomputeSpatialFields } from './CoverageEngine.ts'
 import {
+  buildSessionImpact,
+  evaluateFleetSynergyLinks,
+  getActiveMobileRelayPoints,
+  recomputeSpatialFields,
+} from './CoverageEngine.ts'
+import {
+  advanceDiurnalFuelDrying,
   applyDynamicEvent,
   updateSatelliteVisibilityField,
 } from './EnvironmentEngine.ts'
@@ -28,11 +35,13 @@ import {
   EPOCHS_PER_MINUTE,
   advanceSessionEpochs,
   createObservationSession,
+  evaluateConstellationWindow,
   expectedEpochsForDuration,
 } from './ObservationEngine.ts'
 import {
   computeScoreBreakdown,
   evaluateAchievements,
+  evaluateTacticalDirectives,
   runBaselineComparison,
 } from './ScoringEngine.ts'
 import {
@@ -98,6 +107,9 @@ function cloneStateShallowForMutation(state: GameState): GameState {
     sessionsHistory: [...state.sessionsHistory],
     inspections: [...state.inspections],
     metricsHistory: [...state.metricsHistory],
+    activeUpgrades: [...state.activeUpgrades],
+    synergyLinks: [...state.synergyLinks],
+    directives: state.directives.map((d) => ({ ...d })),
     dynamicEvents: state.dynamicEvents.map((e) => ({ ...e })),
     feed: [...state.feed],
     undoStack: [...state.undoStack],
@@ -125,7 +137,12 @@ function createUndoSnapshot(state: GameState): UndoSnapshot {
     inspections: [...state.inspections],
     sessionsHistory: [...state.sessionsHistory],
     metricsHistory: [...state.metricsHistory],
+    dynamicEventsTriggered: state.dynamicEvents.filter((e) => e.triggered).map((e) => e.id),
+    stationsOnline: Object.fromEntries(state.stations.map((s) => [s.id, s.online])),
     cellsSnapshot: state.cells.map((c) => ({
+      trueMoisturePct: c.trueMoisturePct,
+      trueAnomalyScore: c.trueAnomalyScore,
+      trueSignalShiftDb: c.trueSignalShiftDb,
       observed: c.observed,
       observedByVehicle: c.observedByVehicle,
       validEpochCount: c.validEpochCount,
@@ -140,6 +157,7 @@ export function createGameStateFromScenario(
   baseScenario: ScenarioConfig,
   sandboxOverrides?: Partial<SandboxConfig>,
   existingAchievements: GameState['unlockedAchievements'] = [],
+  activeUpgrades: TechUpgradeId[] = [],
 ): GameState {
   const sandboxConfig: SandboxConfig = {
     ...DEFAULT_SANDBOX_CONFIG,
@@ -149,6 +167,10 @@ export function createGameStateFromScenario(
 
   const isSandbox = baseScenario.mode === 'sandbox'
   const effectiveSeed = isSandbox ? sandboxConfig.seed : baseScenario.seed
+  const upgradeBudgetBonus = !isSandbox && activeUpgrades.includes('extended_stipend') ? 10 : 0
+  const upgradeFieldTeamBonus = !isSandbox && activeUpgrades.includes('mobile_oven_kit') ? 1 : 0
+  const satScale = isSandbox ? sandboxConfig.satelliteAvailabilityScale : 1.0
+
   const scenario: ScenarioConfig = isSandbox
     ? {
         ...baseScenario,
@@ -159,7 +181,11 @@ export function createGameStateFromScenario(
         fleetArchetypes: buildSandboxFleet(sandboxConfig.vehicleCount),
         sandbox: sandboxConfig,
       }
-    : baseScenario
+    : {
+        ...baseScenario,
+        budgetCredits: baseScenario.budgetCredits + upgradeBudgetBonus,
+        fieldTeamsTotal: baseScenario.fieldTeamsTotal + upgradeFieldTeamBonus,
+      }
 
   const world = generateRegionWorld({
     name: scenario.regionName,
@@ -169,7 +195,7 @@ export function createGameStateFromScenario(
     centerLon: scenario.centerLon,
     seed: effectiveSeed,
     vegetationPattern: isSandbox ? sandboxConfig.vegetationPattern : 'chaparral_gradient',
-    satScale: isSandbox ? sandboxConfig.satelliteAvailabilityScale : 1.0,
+    satScale,
     stationOutages: scenario.stationOutages,
   })
   const { region, cells, nodes, edges, stations, fireZones } = world
@@ -182,7 +208,17 @@ export function createGameStateFromScenario(
     isSandbox ? sandboxConfig.receiverQualityScale : 1.0,
   )
 
-  const initialMetrics = recomputeSpatialFields(cells, stations, [], vehicles, nodes, [], 0)
+  const initialMetrics = recomputeSpatialFields(
+    cells,
+    stations,
+    [],
+    vehicles,
+    nodes,
+    [],
+    0,
+    activeUpgrades,
+  )
+  const constellation = evaluateConstellationWindow(0, effectiveSeed, satScale)
   const score = computeScoreBreakdown(
     initialMetrics,
     initialMetrics,
@@ -195,6 +231,14 @@ export function createGameStateFromScenario(
 
   const firstWorkingVehicle =
     vehicles.find((v) => v.spec.capability === 'RAW_OBSERVABLES') ?? vehicles[0]
+
+  const directives = evaluateTacticalDirectives({
+    scenario,
+    budgetTotal: scenario.budgetCredits,
+    budgetRemaining: scenario.budgetCredits,
+    metrics: initialMetrics,
+    synergyLinks: [],
+  })
 
   const state: GameState = {
     scenario,
@@ -234,6 +278,10 @@ export function createGameStateFromScenario(
         validEpochs: 0,
       },
     ],
+    activeUpgrades: [...activeUpgrades],
+    constellation,
+    synergyLinks: [],
+    directives,
     score,
     unlockedAchievements: [...existingAchievements],
     baselineComparison: null,
@@ -258,8 +306,14 @@ export function createGameState(
   scenarioId: ScenarioId = 'level_1_santa_barbara',
   sandboxOverrides?: Partial<SandboxConfig>,
   existingAchievements: GameState['unlockedAchievements'] = [],
+  activeUpgrades: TechUpgradeId[] = [],
 ): GameState {
-  return createGameStateFromScenario(SCENARIOS[scenarioId], sandboxOverrides, existingAchievements)
+  return createGameStateFromScenario(
+    SCENARIOS[scenarioId],
+    sandboxOverrides,
+    existingAchievements,
+    activeUpgrades,
+  )
 }
 
 export function createCustomUsRegionState(
@@ -267,9 +321,15 @@ export function createCustomUsRegionState(
   lon: number,
   existingAchievements: GameState['unlockedAchievements'] = [],
   customTitle?: string,
+  activeUpgrades: TechUpgradeId[] = [],
 ): GameState {
   const customScenario = buildCustomUsScenario(lat, lon, customTitle)
-  return createGameStateFromScenario(customScenario, undefined, existingAchievements)
+  return createGameStateFromScenario(
+    customScenario,
+    undefined,
+    existingAchievements,
+    activeUpgrades,
+  )
 }
 
 function priorVisitsMap(state: GameState): Map<string, number> {
@@ -318,6 +378,13 @@ export function previewDeployment(
     state.cells,
     priorVisitsMap(state),
     state.region,
+    {
+      constellation: state.constellation,
+      vehicles: state.vehicles,
+      sessionsHistory: state.sessionsHistory,
+      nodes: state.nodes,
+      activeUpgrades: state.activeUpgrades,
+    },
   )
 }
 
@@ -347,6 +414,13 @@ export function deployVehicle(
     prevState.cells,
     priorVisitsMap(prevState),
     prevState.region,
+    {
+      constellation: prevState.constellation,
+      vehicles: prevState.vehicles,
+      sessionsHistory: prevState.sessionsHistory,
+      nodes: prevState.nodes,
+      activeUpgrades: prevState.activeUpgrades,
+    },
   )
 
   if (!validation.valid) {
@@ -384,7 +458,7 @@ export function deployVehicle(
     vehicle.activeSession = null
   }
 
-  const cost = durationCost(vehicle.spec.deploymentCost, durationMin)
+  const cost = durationCost(vehicle.spec.deploymentCost, durationMin, state.activeUpgrades)
   state.budgetRemaining = Math.max(0, state.budgetRemaining - cost)
   vehicle.selectedDuration = durationMin
   vehicle.targetNodeId = targetNode.id
@@ -451,6 +525,13 @@ function startVehicleSampling(state: GameState, vehicle: VehicleState, node: Gam
 
   const cell = state.cells[node.cellRow * state.gridCols + node.cellCol]
   const isSandbox = state.scenario.mode === 'sandbox'
+  const relayPoints = getActiveMobileRelayPoints(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
   const session = createObservationSession({
     seed: state.seed + state.sessionsHistory.length * 7919 + vehicle.deploymentsCount * 353,
     sessionId: `sess_${state.sessionsHistory.length + 1}_${vehicle.id}_${Math.round(state.simMinute)}`,
@@ -464,6 +545,9 @@ function startVehicleSampling(state: GameState, vehicle: VehicleState, node: Gam
     receiverQualityScale: isSandbox ? state.sandboxConfig.receiverQualityScale : 1,
     noiseScale: isSandbox ? state.sandboxConfig.noiseScale : 1,
     satScale: isSandbox ? state.sandboxConfig.satelliteAvailabilityScale : 1,
+    constellationSeed: state.seed,
+    activeUpgrades: state.activeUpgrades,
+    relayPoints,
   })
   vehicle.activeSession = session
   vehicle.lastStatusNote =
@@ -512,7 +596,34 @@ export function recallVehicle(prevState: GameState, vehicleId: string): GameStat
     state.nodes,
     state.inspections,
     state.simMinute,
+    state.activeUpgrades,
   )
+  state.synergyLinks = evaluateFleetSynergyLinks(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
+  state.directives = evaluateTacticalDirectives(state)
+  const prevSynergyCount = state.synergyLinks.length
+  state.synergyLinks = evaluateFleetSynergyLinks(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
+  if (state.synergyLinks.length > prevSynergyCount) {
+    const newest = state.synergyLinks[state.synergyLinks.length - 1]
+    if (newest) {
+      state.feed.unshift(
+        makeFeed(state.simMinute, 'success', 'Fleet Synergy Linked', newest.label),
+      )
+    }
+  }
+  state.directives = evaluateTacticalDirectives(state)
+
   state.score = computeScoreBreakdown(
     state.metrics,
     state.initialMetrics,
@@ -545,14 +656,30 @@ export function undoLastAction(prevState: GameState): GameState {
   const snap = state.undoStack.pop()!
   state.vehicles = snap.vehicles
   state.budgetRemaining = snap.budgetRemaining
+  state.simMinute = snap.simMinute
   state.fieldTeamsRemaining = snap.fieldTeamsRemaining
   state.inspections = snap.inspections
   state.sessionsHistory = snap.sessionsHistory
   state.metricsHistory = snap.metricsHistory
+  const trigSet = new Set(snap.dynamicEventsTriggered)
+  for (const ev of state.dynamicEvents) {
+    ev.triggered = trigSet.has(ev.id)
+  }
+  for (const st of state.stations) {
+    if (st.id in snap.stationsOnline) {
+      st.online = snap.stationsOnline[st.id]
+      if (st.online && st.statusLabel.includes('Offline')) {
+        st.statusLabel = 'Online · Fixed Reference'
+      }
+    }
+  }
   for (let i = 0; i < state.cells.length; i++) {
     const c = state.cells[i]
     const sc = snap.cellsSnapshot[i]
     if (sc) {
+      c.trueMoisturePct = sc.trueMoisturePct
+      c.trueAnomalyScore = sc.trueAnomalyScore
+      c.trueSignalShiftDb = sc.trueSignalShiftDb
       c.observed = sc.observed
       c.observedByVehicle = sc.observedByVehicle
       c.validEpochCount = sc.validEpochCount
@@ -561,6 +688,9 @@ export function undoLastAction(prevState: GameState): GameState {
       c.inspectionConfirmedAnomaly = sc.inspectionConfirmedAnomaly
     }
   }
+  const isSandbox = state.scenario.mode === 'sandbox'
+  const satScale = isSandbox ? state.sandboxConfig.satelliteAvailabilityScale : 1
+  state.constellation = evaluateConstellationWindow(state.simMinute, state.seed, satScale)
   state.metrics = recomputeSpatialFields(
     state.cells,
     state.stations,
@@ -569,7 +699,34 @@ export function undoLastAction(prevState: GameState): GameState {
     state.nodes,
     state.inspections,
     state.simMinute,
+    state.activeUpgrades,
   )
+  state.synergyLinks = evaluateFleetSynergyLinks(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
+  state.directives = evaluateTacticalDirectives(state)
+  const prevSynergyCount = state.synergyLinks.length
+  state.synergyLinks = evaluateFleetSynergyLinks(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
+  if (state.synergyLinks.length > prevSynergyCount) {
+    const newest = state.synergyLinks[state.synergyLinks.length - 1]
+    if (newest) {
+      state.feed.unshift(
+        makeFeed(state.simMinute, 'success', 'Fleet Synergy Linked', newest.label),
+      )
+    }
+  }
+  state.directives = evaluateTacticalDirectives(state)
+
   state.score = computeScoreBreakdown(
     state.metrics,
     state.initialMetrics,
@@ -659,7 +816,34 @@ export function dispatchFieldTeam(
     state.nodes,
     state.inspections,
     state.simMinute,
+    state.activeUpgrades,
   )
+  state.synergyLinks = evaluateFleetSynergyLinks(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
+  state.directives = evaluateTacticalDirectives(state)
+  const prevSynergyCount = state.synergyLinks.length
+  state.synergyLinks = evaluateFleetSynergyLinks(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
+  if (state.synergyLinks.length > prevSynergyCount) {
+    const newest = state.synergyLinks[state.synergyLinks.length - 1]
+    if (newest) {
+      state.feed.unshift(
+        makeFeed(state.simMinute, 'success', 'Fleet Synergy Linked', newest.label),
+      )
+    }
+  }
+  state.directives = evaluateTacticalDirectives(state)
+
   state.score = computeScoreBreakdown(
     state.metrics,
     state.initialMetrics,
@@ -703,7 +887,33 @@ export function tickSimulation(prevState: GameState, dtRealSeconds: number): Gam
 
   const isSandbox = state.scenario.mode === 'sandbox'
   const satScale = isSandbox ? state.sandboxConfig.satelliteAvailabilityScale : 1
+  advanceDiurnalFuelDrying(state.cells, prevState.simMinute, state.simMinute)
   updateSatelliteVisibilityField(state.cells, state.simMinute, satScale)
+
+  const prevSkyPhase = prevState.constellation.phase
+  state.constellation = evaluateConstellationWindow(state.simMinute, state.seed, satScale)
+  if (state.constellation.phase !== prevSkyPhase) {
+    state.feed.unshift(
+      makeFeed(
+        state.simMinute,
+        state.constellation.phase === 'zenith_cluster'
+          ? 'success'
+          : state.constellation.phase === 'canyon_occlusion'
+            ? 'warning'
+            : 'info',
+        `Sky Window · ${state.constellation.label}`,
+        `PDOP ${state.constellation.pdop.toFixed(2)} — ${state.constellation.tacticalNote}`,
+      ),
+    )
+  }
+
+  const activeRelayPoints = getActiveMobileRelayPoints(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
 
   let fieldsDirty = false
   let forceMetricsPoint = false
@@ -792,6 +1002,9 @@ export function tickSimulation(prevState: GameState, dtRealSeconds: number): Gam
             receiverQualityScale: isSandbox ? state.sandboxConfig.receiverQualityScale : 1,
             noiseScale: isSandbox ? state.sandboxConfig.noiseScale : 1,
             satScale,
+            constellationSeed: state.seed,
+            activeUpgrades: state.activeUpgrades,
+            relayPoints: activeRelayPoints,
           },
           targetEpochs,
           state.simMinute,
@@ -867,6 +1080,24 @@ export function tickSimulation(prevState: GameState, dtRealSeconds: number): Gam
       state.simMinute,
     )
   }
+
+  const prevSynergyCount = state.synergyLinks.length
+  state.synergyLinks = evaluateFleetSynergyLinks(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
+  if (state.synergyLinks.length > prevSynergyCount) {
+    const newest = state.synergyLinks[state.synergyLinks.length - 1]
+    if (newest) {
+      state.feed.unshift(
+        makeFeed(state.simMinute, 'success', 'Fleet Synergy Linked', newest.label),
+      )
+    }
+  }
+  state.directives = evaluateTacticalDirectives(state)
 
   state.score = computeScoreBreakdown(
     state.metrics,
@@ -988,6 +1219,24 @@ export function finalizeMission(
   state.phase = outcome
   state.paused = true
   state.endReason = reason
+  const prevSynergyCount = state.synergyLinks.length
+  state.synergyLinks = evaluateFleetSynergyLinks(
+    state.stations,
+    state.sessionsHistory,
+    state.vehicles,
+    state.nodes,
+    state.simMinute,
+  )
+  if (state.synergyLinks.length > prevSynergyCount) {
+    const newest = state.synergyLinks[state.synergyLinks.length - 1]
+    if (newest) {
+      state.feed.unshift(
+        makeFeed(state.simMinute, 'success', 'Fleet Synergy Linked', newest.label),
+      )
+    }
+  }
+  state.directives = evaluateTacticalDirectives(state)
+
   state.score = computeScoreBreakdown(
     state.metrics,
     state.initialMetrics,

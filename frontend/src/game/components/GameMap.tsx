@@ -484,10 +484,12 @@ export function GameMap({
         <div className={`fw-drop-banner ${dragValidation.valid ? 'valid' : 'invalid'}`} role="status">
           {dragValidation.valid ? (
             <>
-              {dragValidation.reason}{' '}
+              {dragValidation.reason}
               {dragValidation.estimatedNewAreaKm2 > 0
-                ? `· Est. +${dragValidation.estimatedNewAreaKm2.toFixed(1)} km²`
+                ? ` · Est. +${dragValidation.estimatedNewAreaKm2.toFixed(1)} km²`
                 : ''}
+              {dragValidation.synergyPreview ? ` · ${dragValidation.synergyPreview}` : ''}
+              {dragValidation.constellationNote ? ` · ${dragValidation.constellationNote}` : ''}
             </>
           ) : (
             dragValidation.reason
@@ -745,6 +747,70 @@ export function GameMap({
               )
             })}
         </g>
+
+        {/* 3b. Active Fleet Cross-Calibration & Mobile Outage Relay Synergy Links */}
+        {state.synergyLinks.length > 0 &&
+          (activeLayer === 'coverage' ||
+            activeLayer === 'uncertainty' ||
+            activeLayer === 'vehicle_contribution' ||
+            activeLayer === 'satellites' ||
+            activeLayer === 'stations') && (
+            <g className="synergy-links-layer" pointerEvents="none">
+              {state.synergyLinks.map((link) => {
+                const mx = (link.fromX + link.toX) / 2
+                const my = (link.fromY + link.toY) / 2
+                const isRelay = link.kind === 'outage_relay'
+                const stroke = isRelay ? '#F59E0B' : '#14B8A6'
+                const badgeText = isRelay ? 'RELAY +25%' : '+22% CAL'
+                return (
+                  <g key={link.id}>
+                    <line
+                      x1={link.fromX}
+                      y1={link.fromY}
+                      x2={link.toX}
+                      y2={link.toY}
+                      stroke={stroke}
+                      strokeWidth="6"
+                      opacity="0.2"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1={link.fromX}
+                      y1={link.fromY}
+                      x2={link.toX}
+                      y2={link.toY}
+                      stroke={stroke}
+                      strokeWidth="2.3"
+                      strokeDasharray="6 4"
+                      strokeLinecap="round"
+                    />
+                    <g transform={`translate(${mx} ${my})`}>
+                      <rect
+                        x="-29"
+                        y="-7.5"
+                        width="58"
+                        height="15"
+                        rx="7.5"
+                        fill="#0F2C25"
+                        stroke={stroke}
+                        strokeWidth="1.2"
+                      />
+                      <text
+                        y="3"
+                        textAnchor="middle"
+                        fill={isRelay ? '#FDE68A' : '#99F6E4'}
+                        fontSize="7.6"
+                        fontWeight="800"
+                        fontFamily="ui-monospace, monospace"
+                      >
+                        {badgeText}
+                      </text>
+                    </g>
+                  </g>
+                )
+              })}
+            </g>
+          )}
 
         {/* 4. Interactive Parking Nodes & Trailheads */}
         <g className="parking-nodes-layer">{state.nodes.map(renderNodePin)}</g>

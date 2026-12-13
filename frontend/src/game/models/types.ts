@@ -280,6 +280,8 @@ export interface EnvironmentCell {
   monitorable: boolean // false for ocean / reservoir
   elevationM: number
   // Hidden synthetic ground truth (revealed on field inspection or mission end)
+  initialTrueMoisturePct: number
+  dryingRatePctPerMin: number
   trueMoisturePct: number
   trueAnomalyScore: number // 0..1 where >0.62 represents a genuine dry stress pocket
   trueSignalShiftDb: number // scenario assumption linking synthetic canopy water to attenuation shift
@@ -347,6 +349,10 @@ export interface NetworkMetrics {
   trueAnomaliesConfirmed: number
   falsePositivesInspected: number
   vehicleCoverageGainPct: number
+  meanDiurnalDriftPct: number
+  staleObservedCells: number
+  activeSynergyLinks: number
+  outageRelayActive: boolean
 }
 
 export interface ScoreBreakdown {
@@ -368,6 +374,59 @@ export type AchievementId =
   | 'efficient_sampling'
   | 'complete_regional_survey'
   | 'precision_planner'
+  | 'synergy_architect'
+  | 'directive_commander'
+
+export type TechUpgradeId =
+  | 'dual_band_firmware'
+  | 'extended_stipend'
+  | 'sky_calibration_map'
+  | 'mobile_oven_kit'
+
+export interface TechUpgradeSpec {
+  id: TechUpgradeId
+  title: string
+  shortLabel: string
+  costGp: number
+  summary: string
+  scienceNote: string
+}
+
+export type ConstellationPhase = 'zenith_cluster' | 'nominal_pass' | 'canyon_occlusion'
+
+export interface ConstellationWindow {
+  phase: ConstellationPhase
+  label: string
+  shortLabel: string
+  pdop: number
+  elevationOffsetDeg: number
+  snrMultiplier: number
+  minutesRemaining: number
+  nextPhaseLabel: string
+  tacticalNote: string
+}
+
+export interface SynergyLink {
+  id: string
+  kind: 'cross_calibration' | 'outage_relay'
+  fromNodeId: string
+  toNodeId: string
+  fromX: number
+  fromY: number
+  toX: number
+  toY: number
+  bonusPct: number
+  label: string
+}
+
+export interface TacticalDirective {
+  id: string
+  title: string
+  detail: string
+  rewardGp: number
+  met: boolean
+  progressLabel: string
+}
 
 export interface AchievementDef {
   id: AchievementId
@@ -546,6 +605,8 @@ export interface DropValidation {
   estimatedAttemptedEpochs: number
   costCredits: number
   diminishingReturnPct: number
+  constellationNote?: string
+  synergyPreview?: string
 }
 
 export interface ActivityFeedItem {
@@ -565,7 +626,12 @@ export interface UndoSnapshot {
   inspections: FieldInspectionRecord[]
   sessionsHistory: ObservationSession[]
   metricsHistory: MetricsPoint[]
+  dynamicEventsTriggered: string[]
+  stationsOnline: Record<string, boolean>
   cellsSnapshot: Array<{
+    trueMoisturePct: number
+    trueAnomalyScore: number
+    trueSignalShiftDb: number
     observed: boolean
     observedByVehicle: boolean
     validEpochCount: number
@@ -606,6 +672,10 @@ export interface GameState {
   initialMetrics: NetworkMetrics
   metrics: NetworkMetrics
   metricsHistory: MetricsPoint[]
+  activeUpgrades: TechUpgradeId[]
+  constellation: ConstellationWindow
+  synergyLinks: SynergyLink[]
+  directives: TacticalDirective[]
   score: ScoreBreakdown
   unlockedAchievements: AchievementId[]
   baselineComparison: BaselineComparison | null

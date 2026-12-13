@@ -6,6 +6,8 @@ import type {
   DynamicEvent,
   EnvironmentCell,
   FixedStation,
+  LandCoverType,
+  LandformArchetype,
   SandboxConfig,
   WildfireContextZone,
 } from '../models/types.ts'
@@ -40,6 +42,69 @@ export function syntheticMoistureToSignalShiftDb(moisturePct: number): number {
 
 export function syntheticSignalShiftDbToMoisture(signalShiftDb: number): number {
   return clamp(96 + signalShiftDb / 0.045, 48, 132)
+}
+
+/**
+ * Deterministic diurnal afternoon VPD drying rate (% synthetic moisture loss per simulated minute).
+ * Varies by fuel type, landform aridity, and solar/rain-shadow exposure.
+ */
+export function computeCellDryingRatePctPerMin(
+  landCover: LandCoverType,
+  landform: LandformArchetype,
+  x: number,
+  y: number,
+  monitorable: boolean,
+): number {
+  if (!monitorable) return 0
+  let base = 0.042
+  if (landCover === 'valley_grass') base = 0.056
+  else if (landCover === 'chaparral') base = 0.052
+  else if (landCover === 'ridge_rock') base = 0.046
+  else if (landCover === 'dense_forest') base = 0.032
+  else if (landCover === 'coastal_urban') base = 0.02
+
+  let landformMult = 1.0
+  if (landform === 'sky_island_desert') {
+    landformMult = 1.22
+  } else if (landform === 'river_gorge_cascades') {
+    // Cascade rain shadow: east gorge dries much faster than marine west slope
+    landformMult = x > 520 ? 1.26 : 0.84
+  } else if (landform === 'coastal_chaparral') {
+    // Inland south-facing ridges dry faster than coastal marine-layer fringe
+    landformMult = y < 310 ? 1.16 : y > 430 ? 0.72 : 1.0
+  } else if (landform === 'rocky_front_range') {
+    landformMult = x > 480 ? 1.14 : 0.96
+  } else if (landform === 'alpine_conifer_basin') {
+    landformMult = 0.92
+  }
+
+  return Number(clamp(base * landformMult, 0.014, 0.078).toFixed(4))
+}
+
+/**
+ * Frame-rate-invariant continuous diurnal fuel-moisture drying evolution.
+ * Models afternoon vapor-pressure-deficit (VPD) drying so un-refreshed early
+ * observations accumulate genuine physical drift over time.
+ */
+export function advanceDiurnalFuelDrying(
+  cells: EnvironmentCell[],
+  prevSimMin: number,
+  nextSimMin: number,
+): void {
+  const dt = nextSimMin - prevSimMin
+  if (dt <= 0) return
+  const midMin = (prevSimMin + nextSimMin) * 0.5
+  // Afternoon VPD bell curve peaks mid-window (~T+55m)
+  const vpdFactor = 0.72 + 0.46 * Math.sin(clamp(midMin / 115, 0, 1) * Math.PI)
+
+  for (const cell of cells) {
+    if (!cell.monitorable || cell.dryingRatePctPerMin <= 0) continue
+    const loss = cell.dryingRatePctPerMin * vpdFactor * dt
+    const nextMoist = clamp(cell.trueMoisturePct - loss, 46, 126)
+    cell.trueMoisturePct = nextMoist
+    cell.trueAnomalyScore = Number(clamp((84 - nextMoist) / 24, 0, 1).toFixed(3))
+    cell.trueSignalShiftDb = syntheticMoistureToSignalShiftDb(nextMoist)
+  }
 }
 
 function buildDryPockets(
@@ -143,6 +208,14 @@ export function generateEnvironmentCells(
         landCover,
         monitorable,
         elevationM,
+        initialTrueMoisturePct: trueMoisturePct,
+        dryingRatePctPerMin: computeCellDryingRatePctPerMin(
+          landCover,
+          'coastal_chaparral',
+          center.x,
+          center.y,
+          monitorable,
+        ),
         trueMoisturePct,
         trueAnomalyScore,
         trueSignalShiftDb: syntheticMoistureToSignalShiftDb(trueMoisturePct),

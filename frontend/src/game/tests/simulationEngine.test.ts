@@ -19,7 +19,21 @@ import {
   toggleSimulationPause,
   undoLastAction,
 } from '../engine/SimulationEngine.ts'
-import { expectedEpochsForDuration } from '../engine/ObservationEngine.ts'
+import {
+  advanceSessionEpochs,
+  createObservationSession,
+  evaluateConstellationWindow,
+  expectedEpochsForDuration,
+} from '../engine/ObservationEngine.ts'
+import { durationCost } from '../engine/VehicleEngine.ts'
+import {
+  getGrantPoolSummary,
+  mergeScenarioResult,
+  resetTechUpgrades,
+  toggleTechUpgrade,
+  unlockTechUpgrade,
+  type PlayerProgress,
+} from '../storage/progressStore.ts'
 import {
   buildHillshadePatches,
   buildTopographicContours,
@@ -602,4 +616,213 @@ test('projectLiveHotspotsToRegion filters finalized CAL FIRE records, preserves 
   assert.ok(proj.inRegionHotspots.some((h) => h.id === 'cf_active_1'), 'active CAL FIRE incident must not be dropped')
   assert.ok(!proj.inRegionHotspots.some((h) => h.id === 'cf_final_old'), 'finalized CAL FIRE incident must be excluded')
   assert.ok(proj.inRegionHotspots.some((h) => h.frp === 142.5), 'peak-FRP FIRMS hotspot must be prioritized above low-FRP points')
+})
+
+test('diurnal fuel-moisture drying is frame-rate invariant and rewinds cleanly on undo', () => {
+  let fine = createGameState('level_1_santa_barbara')
+  let coarse = createGameState('level_1_santa_barbara')
+  fine = setSimulationSpeed(fine, 60) // 1 sim min per 1 real sec
+  coarse = setSimulationSpeed(coarse, 60)
+
+  const suv = fine.vehicles.find((v) => v.spec.archetype === 'boreal_suv')!
+  const spot = pickNodes(fine, true, 1)[0]
+  fine = deployVehicle(fine, suv.id, spot.id, 10).state
+  coarse = deployVehicle(coarse, coarse.vehicles.find((v) => v.spec.archetype === 'boreal_suv')!.id, spot.id, 10).state
+
+  // Advance exactly 20 real seconds (= 20 sim minutes before T+32m Sundowner event) at 20 fps vs 2 fps
+  for (let i = 0; i < 400; i++) fine = tickSimulation(fine, 0.05)
+  for (let i = 0; i < 40; i++) coarse = tickSimulation(coarse, 0.5)
+
+  assert.equal(Number(fine.simMinute.toFixed(2)), 20)
+  assert.equal(Number(coarse.simMinute.toFixed(2)), 20)
+  assert.ok(fine.metrics.meanDiurnalDriftPct > 0.4, 'vegetated cells should continuously dry via afternoon VPD')
+  assert.ok(
+    Math.abs(fine.metrics.meanDiurnalDriftPct - coarse.metrics.meanDiurnalDriftPct) <= 0.02,
+    'diurnal drying must be frame-rate invariant',
+  )
+
+  const sampleCell = fine.cells.find((c) => c.monitorable && c.landCover === 'chaparral')!
+  assert.ok(sampleCell.trueMoisturePct < sampleCell.initialTrueMoisturePct)
+
+  // Undo rewinds clock and restores exact initial ground-truth moisture
+  const rewound = undoLastAction(fine)
+  assert.equal(rewound.simMinute, 0)
+  const rewoundCell = rewound.cells[sampleCell.index]
+  assert.equal(rewoundCell.trueMoisturePct, rewoundCell.initialTrueMoisturePct)
+})
+
+test('orbital constellation sky windows cycle through all 3 phases and confer canyon pickup advantage under low-angle mask', () => {
+  const seenPhases = new Set<string>()
+  for (let m = 0; m < 36; m += 2) {
+    const win = evaluateConstellationWindow(m, 202601, 1)
+    seenPhases.add(win.phase)
+    if (win.phase === 'zenith_cluster') assert.ok(win.pdop < 1.6)
+    if (win.phase === 'canyon_occlusion') assert.ok(win.pdop > 2.4)
+  }
+  assert.equal(seenPhases.size, 3, '36-minute orbital cycle must include nominal, zenith, and canyon occlusion windows')
+
+  // Find a minute in canyon_occlusion for seed 401053 (Front Range canyons)
+  let maskMinute = 0
+  for (let m = 0; m < 36; m += 1) {
+    if (evaluateConstellationWindow(m, 401053, 1).phase === 'canyon_occlusion') {
+      maskMinute = m
+      break
+    }
+  }
+  const state = createGameState('level_3_front_range')
+  const sedan = state.vehicles.find((v) => v.spec.archetype === 'aurora_sedan')!
+  const pickup = state.vehicles.find((v) => v.spec.archetype === 'canyon_pickup')!
+  const steepNode = {
+    ...pickNodes(state, true, 1)[0],
+    horizonClearance: 0.62,
+    canopyDensity: 0.55,
+  }
+  const cell = state.cells[steepNode.cellRow * state.gridCols + steepNode.cellCol]
+
+  const sedanParams = {
+    seed: 777001,
+    constellationSeed: 401053,
+    sessionId: 'test_sedan_mask',
+    vehicleId: sedan.id,
+    spec: sedan.spec,
+    node: steepNode,
+    cell,
+    stations: state.stations,
+    durationMin: 10 as const,
+    startedAtSimMin: maskMinute,
+    receiverQualityScale: 1,
+    noiseScale: 1,
+    satScale: 1,
+  }
+  const pickupParams = {
+    ...sedanParams,
+    sessionId: 'test_pickup_mask',
+    vehicleId: pickup.id,
+    spec: pickup.spec,
+  }
+  const sedanSess = createObservationSession(sedanParams)
+  const pickupSess = createObservationSession(pickupParams)
+  advanceSessionEpochs(sedanSess, sedanParams, 32, maskMinute + 8)
+  advanceSessionEpochs(pickupSess, pickupParams, 32, maskMinute + 8)
+  assert.ok(
+    pickupSess.validEpochs > sedanSess.validEpochs,
+    `Canyon Pickup (${pickupSess.validEpochs}) should retain more valid epochs than 15°-mask Sedan (${sedanSess.validEpochs}) during Canyon Mask`,
+  )
+})
+
+test('complementary nearby vehicles form cross-calibration synergy links and mobile outage relays', () => {
+  let state = createGameState('level_1_santa_barbara')
+  state = setSimulationSpeed(state, 180)
+  const openNodes = state.nodes.filter((n) => n.kind !== 'depot' && !n.closed && !n.roughAccess)
+
+  // Find a pair of distinct paved nodes within 25..220 world units
+  let pair: [typeof openNodes[0], typeof openNodes[0]] | null = null
+  for (let i = 0; i < openNodes.length && !pair; i++) {
+    for (let j = i + 1; j < openNodes.length; j++) {
+      const d = Math.hypot(openNodes[i].x - openNodes[j].x, openNodes[i].y - openNodes[j].y)
+      if (d > 25 && d <= 220) {
+        pair = [openNodes[i], openNodes[j]]
+        break
+      }
+    }
+  }
+  assert.ok(pair, 'should find adjacent road nodes within synergy covariance distance')
+
+  const sedan = state.vehicles.find((v) => v.spec.archetype === 'aurora_sedan')!
+  const ev = state.vehicles.find((v) => v.spec.archetype === 'drift_ev')!
+  state = deployVehicle(state, sedan.id, pair![0].id, 10).state
+  // Drag preview before second deployment detects synergy preview
+  const preview = previewDeployment(state, ev.id, pair![1].x, pair![1].y, 10)
+  assert.equal(preview.valid, true)
+  assert.match(preview.synergyPreview ?? '', /Cross-Calibration Synergy/)
+
+  state = deployVehicle(state, ev.id, pair![1].id, 10).state
+  for (let i = 0; i < 65; i++) state = tickSimulation(state, 0.25)
+
+  assert.ok(state.synergyLinks.length >= 1, 'should form active cross-calibration link')
+  assert.ok(state.metrics.activeSynergyLinks >= 1)
+  assert.ok(state.unlockedAchievements.includes('synergy_architect'))
+})
+
+test('campaign grant points, tactical directives, and toggleable field tech upgrades modify mission capabilities and refund cleanly', () => {
+  const baseLv2 = createGameState('level_2_sierra_tahoe')
+  assert.equal(baseLv2.directives.length, 3)
+
+  const upgradedLv2 = createGameState(
+    'level_2_sierra_tahoe',
+    undefined,
+    [],
+    ['extended_stipend', 'mobile_oven_kit', 'dual_band_firmware', 'sky_calibration_map'],
+  )
+  assert.equal(upgradedLv2.budgetTotal, baseLv2.budgetTotal + 10)
+  assert.equal(upgradedLv2.fieldTeamsTotal, baseLv2.fieldTeamsTotal + 1)
+
+  const suv = upgradedLv2.vehicles.find((v) => v.spec.archetype === 'boreal_suv')!
+  const base20Cost = durationCost(suv.spec.deploymentCost, 20)
+  const discounted20Cost = durationCost(suv.spec.deploymentCost, 20, upgradedLv2.activeUpgrades)
+  assert.equal(discounted20Cost, base20Cost - 2)
+
+  // Grant Point milestone calculation & non-farming guarantee
+  let prog: PlayerProgress = { achievements: [], scenarios: {} }
+  prog = mergeScenarioResult(
+    prog,
+    'level_1_santa_barbara',
+    {
+      coverageScore: 85,
+      uncertaintyReductionScore: 82,
+      observationEfficiencyScore: 88,
+      fieldSamplingScore: 90,
+      freshnessScore: 86,
+      redundancyBalanceScore: 80,
+      reconstructionAccuracyScore: 84,
+      totalScore: 86,
+      rating: 'S',
+    },
+    66,
+    true,
+    [],
+    { beatsRandom: true, directivesMetCount: 3, isSandbox: false },
+  )
+  const poolAfterFirst = getGrantPoolSummary(prog)
+  assert.equal(poolAfterFirst.totalEarnedGp, 7)
+
+  // Replaying the exact same level with a lower score never inflates or double-farms GP
+  prog = mergeScenarioResult(
+    prog,
+    'level_1_santa_barbara',
+    {
+      coverageScore: 70,
+      uncertaintyReductionScore: 70,
+      observationEfficiencyScore: 70,
+      fieldSamplingScore: 70,
+      freshnessScore: 70,
+      redundancyBalanceScore: 70,
+      reconstructionAccuracyScore: 70,
+      totalScore: 70,
+      rating: 'B',
+    },
+    60,
+    true,
+    [],
+    { beatsRandom: false, directivesMetCount: 0, isSandbox: false },
+  )
+  assert.equal(getGrantPoolSummary(prog).totalEarnedGp, 7)
+
+  // Unlocking, toggling off/on, and refunding upgrades
+  prog = unlockTechUpgrade(prog, 'dual_band_firmware') // costs 3 GP
+  prog = unlockTechUpgrade(prog, 'extended_stipend') // costs 4 GP
+  let summary = getGrantPoolSummary(prog)
+  assert.equal(summary.spentGp, 7)
+  assert.equal(summary.availableGp, 0)
+  assert.equal(summary.activeUpgrades.length, 2)
+
+  prog = toggleTechUpgrade(prog, 'dual_band_firmware')
+  summary = getGrantPoolSummary(prog)
+  assert.equal(summary.activeUpgrades.length, 1)
+  assert.ok(!summary.activeUpgrades.includes('dual_band_firmware'))
+
+  prog = resetTechUpgrades(prog)
+  summary = getGrantPoolSummary(prog)
+  assert.equal(summary.availableGp, 7)
+  assert.equal(summary.activeUpgrades.length, 0)
 })

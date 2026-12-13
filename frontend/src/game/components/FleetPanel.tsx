@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckCircle2,
   Circle,
+  Cpu,
   Flame,
   Radio,
   RotateCcw,
@@ -37,7 +38,9 @@ interface FleetPanelProps {
   activeTab?: RailTabId
   onChangeTab?: (tab: RailTabId) => void
   liveFireSummary?: RegionalLiveFireSummary | null
+  availableGp?: number
   onOpenBriefing?: () => void
+  onOpenTechLab?: () => void
   fieldDispatchMode: boolean
   onToggleFieldMode: () => void
   onSelectVehicle: (vehicleId: string) => void
@@ -60,7 +63,9 @@ export function FleetPanel({
   activeTab,
   onChangeTab,
   liveFireSummary,
+  availableGp = 0,
   onOpenBriefing,
+  onOpenTechLab,
   fieldDispatchMode,
   onToggleFieldMode,
   onSelectVehicle,
@@ -137,7 +142,19 @@ export function FleetPanel({
                     ? state.scenario.narrative.chapterLabel.split('·')[0].trim()
                     : 'Mission Objectives'}
                 </strong>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  {onOpenTechLab && (
+                    <button
+                      type="button"
+                      className="fw-mini-btn"
+                      onClick={onOpenTechLab}
+                      style={{ padding: '2px 7px', fontSize: 10.5, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                      title="Open Campaign Research Grants & Field Tech Upgrades"
+                    >
+                      <Cpu size={11} />
+                      Tech ({availableGp} GP)
+                    </button>
+                  )}
                   {onOpenBriefing && (
                     <button
                       type="button"
@@ -214,6 +231,33 @@ export function FleetPanel({
                   </strong>
                 </div>
               </div>
+
+              {/* Secondary Tactical Directives (+1 GP each) */}
+              {state.directives.length > 0 && (
+                <div className="fw-directive-block">
+                  <div className="fw-directive-head">
+                    <span>Bonus Directives (+1 GP each)</span>
+                    {state.synergyLinks.length > 0 && (
+                      <span className="fw-synergy-pill">
+                        ★ {state.synergyLinks.length} Synergy
+                      </span>
+                    )}
+                  </div>
+                  {state.directives.map((dir) => (
+                    <div
+                      key={dir.id}
+                      className={`fw-directive-row ${dir.met ? 'met' : ''}`}
+                      title={dir.detail}
+                    >
+                      <span>
+                        {dir.met ? '● ' : '○ '}
+                        {dir.title}
+                      </span>
+                      <strong>{dir.progressLabel}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Parking Duration Window (5 / 10 / 20 min at 15s epochs) */}
@@ -234,7 +278,7 @@ export function FleetPanel({
                 >
                   <span>Observation Window · 15s Epochs</span>
                   <span>
-                    Cost: {durationCost(selectedVehicle.spec.deploymentCost, selectedVehicle.selectedDuration)} cr
+                    Cost: {durationCost(selectedVehicle.spec.deploymentCost, selectedVehicle.selectedDuration, state.activeUpgrades)} cr
                   </span>
                 </div>
                 <div className="fw-duration-row">
@@ -290,7 +334,7 @@ export function FleetPanel({
               <div className="fw-fleet-list">
                 {state.vehicles.map((v) => {
                   const isSel = v.id === state.selectedVehicleId
-                  const cost = durationCost(v.spec.deploymentCost, v.selectedDuration)
+                  const cost = durationCost(v.spec.deploymentCost, v.selectedDuration, state.activeUpgrades)
                   const capClass =
                     v.spec.capability === 'RAW_OBSERVABLES'
                       ? 'fw-cap-raw'
@@ -427,6 +471,34 @@ export function FleetPanel({
 
         {tab === 'telemetry' && (
           <>
+            {/* Live Orbital Constellation Window & Diurnal Fuel-Drying Evolution */}
+            <div className="fw-inspector-card" style={{ background: '#f2f7f5', borderColor: '#c7ddd5' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <strong style={{ fontSize: 12, color: '#123B32' }}>
+                  <Satellite size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} />
+                  {state.constellation.label}
+                </strong>
+                <span className={`fw-sky-badge ${state.constellation.phase}`}>
+                  PDOP {state.constellation.pdop.toFixed(2)}
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: '#2b5850', marginTop: 4, lineHeight: 1.4 }}>
+                {state.constellation.tacticalNote} (<b>{state.constellation.nextPhaseLabel}</b>)
+              </div>
+              <div className="fw-kv-grid" style={{ marginTop: 7 }}>
+                <div className="fw-kv">
+                  <span>Diurnal VPD Drift</span>
+                  <strong>−{state.metrics.meanDiurnalDriftPct.toFixed(1)}%</strong>
+                </div>
+                <div className="fw-kv">
+                  <span>Stale / Synergy</span>
+                  <strong>
+                    {state.metrics.staleObservedCells} stale · {state.metrics.activeSynergyLinks} links
+                  </strong>
+                </div>
+              </div>
+            </div>
+
             {/* Selected Vehicle GNSS Telemetry & Attenuation Equation */}
             {selectedVehicle && (
               <div className="fw-inspector-card">
@@ -602,6 +674,10 @@ export function FleetPanel({
                     <strong>
                       {inspectedCell.elevationM}m · {inspectedCell.lat.toFixed(3)}°N
                     </strong>
+                  </div>
+                  <div className="fw-kv">
+                    <span>Diurnal VPD Rate</span>
+                    <strong>−{(inspectedCell.dryingRatePctPerMin * 60).toFixed(1)}%/hr (sim)</strong>
                   </div>
                   <div className="fw-kv">
                     <span>Field Verification</span>

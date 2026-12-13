@@ -3,12 +3,15 @@
 // All sensing characteristics are explicitly marked as simulation assumptions.
 
 import type {
+  ConstellationWindow,
   DropValidation,
   EnvironmentCell,
   GeneratedRegionMetadata,
+  ObservationSession,
   ParkingDurationMin,
   RoadEdge,
   RoadNode,
+  TechUpgradeId,
   VehicleArchetypeId,
   VehicleSpec,
   VehicleState,
@@ -310,6 +313,14 @@ export function findRoadPath(
   return { path, totalDistance: dist.get(toId) ?? 0 }
 }
 
+export interface DropTacticalContext {
+  constellation?: ConstellationWindow
+  vehicles?: VehicleState[]
+  sessionsHistory?: ObservationSession[]
+  nodes?: RoadNode[]
+  activeUpgrades?: TechUpgradeId[]
+}
+
 /** Validates whether dropping a vehicle at world coordinates (x, y) snaps to a valid parking location. */
 export function validateVehicleDrop(
   x: number,
@@ -321,9 +332,10 @@ export function validateVehicleDrop(
   cells: EnvironmentCell[],
   priorNodeVisits: Map<string, number>,
   region: GeneratedRegionMetadata,
+  tacticalCtx?: DropTacticalContext,
 ): DropValidation {
   const landCover = sampleRegionLandCover(region, x, y)
-  const costCredits = durationCost(vehicle.spec.deploymentCost, durationMin)
+  const costCredits = durationCost(vehicle.spec.deploymentCost, durationMin, tacticalCtx?.activeUpgrades)
   const attempted = expectedEpochsForDuration(durationMin)
 
   let nearestNode: RoadNode | null = null
@@ -406,9 +418,53 @@ export function validateVehicleDrop(
       cells,
       priorVisits,
     )
+    const sky = tacticalCtx?.constellation
+    let skyFactor = 0.92
+    let constellationNote: string | undefined
+    if (sky && vehicle.spec.capability === 'RAW_OBSERVABLES') {
+      if (sky.phase === 'zenith_cluster') {
+        skyFactor = 0.98
+        constellationNote = 'Zenith Cluster active: +16% SNR & high-angle canyon sky lock'
+      } else if (sky.phase === 'canyon_occlusion' && nearestNode.horizonClearance < 0.8) {
+        if (
+          vehicle.spec.specialty === 'canyon_satellites' ||
+          tacticalCtx?.activeUpgrades?.includes('dual_band_firmware')
+        ) {
+          skyFactor = 0.93
+          constellationNote = 'Low-angle mask resisted by low-elevation tracking specialty'
+        } else {
+          skyFactor = 0.74
+          constellationNote = 'Canyon Mask warning: low-angle pass occludes 15°-mask receivers here'
+        }
+      }
+    }
+
+    let synergyPreview: string | undefined
+    if (vehicle.spec.capability === 'RAW_OBSERVABLES' && tacticalCtx?.vehicles) {
+      const nodeMap = new Map(nodes.map((n) => [n.id, n]))
+      for (const other of tacticalCtx.vehicles) {
+        if (other.id === vehicle.id || other.spec.capability !== 'RAW_OBSERVABLES') continue
+        if (other.spec.specialty === vehicle.spec.specialty) continue
+        const otherNodeId =
+          other.status === 'sampling' || other.status === 'completed'
+            ? other.currentNodeId
+            : other.status === 'traveling'
+              ? other.targetNodeId
+              : null
+        if (!otherNodeId || otherNodeId === nearestNode.id) continue
+        const otherNode = nodeMap.get(otherNodeId)
+        if (!otherNode) continue
+        const dist = Math.hypot(otherNode.x - nearestNode.x, otherNode.y - nearestNode.y)
+        if (dist > 25 && dist <= 220) {
+          synergyPreview = `★ Cross-Calibration Synergy (+22% Δσ) with ${other.spec.name}`
+          break
+        }
+      }
+    }
+
     const estValid =
       vehicle.spec.capability === 'RAW_OBSERVABLES'
-        ? Math.round(attempted * vehicle.spec.simulatedAvailability * 0.92)
+        ? Math.round(attempted * vehicle.spec.simulatedAvailability * skyFactor)
         : 0
 
     return {
@@ -425,6 +481,8 @@ export function validateVehicleDrop(
       estimatedAttemptedEpochs: attempted,
       costCredits,
       diminishingReturnPct: benefit.diminishingReturnPct,
+      constellationNote,
+      synergyPreview,
     }
   }
 
@@ -455,8 +513,16 @@ export function validateVehicleDrop(
   }
 }
 
-export function durationCost(baseCost: number, durationMin: ParkingDurationMin): number {
+export function durationCost(
+  baseCost: number,
+  durationMin: ParkingDurationMin,
+  activeUpgrades?: TechUpgradeId[],
+): number {
   if (baseCost <= 0) return 0
   const mult = durationMin === 5 ? 0.75 : durationMin === 10 ? 1.0 : 1.45
-  return Math.max(1, Math.round(baseCost * mult))
+  const raw = Math.max(1, Math.round(baseCost * mult))
+  if (durationMin === 20 && activeUpgrades?.includes('extended_stipend')) {
+    return Math.max(2, raw - 2)
+  }
+  return raw
 }

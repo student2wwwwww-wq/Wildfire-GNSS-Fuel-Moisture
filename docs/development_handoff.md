@@ -8,6 +8,13 @@
   - 5 curated U.S. Landform Campaign Levels (`Lv 1·CA Santa Barbara`, `Lv 2·CA Sierra Nevada Tahoe Basin`, `Lv 3·CO Front Range Canyons`, `Lv 4·OR Columbia River Gorge`, `Lv 5·AZ Mogollon Sky Islands`) + interactive click-anywhere U.S. Map & Random Region generator modal (`UsRegionSelectorModal.tsx`).
   - Distinct vehicle data-support specialties integrated directly into GNSS epoch & coverage math: Aurora Sedan (`Coverage & Freshness`), Boreal SUV (`Moisture Precision` 1.45× SNR), Canyon Pickup (`Canyon Sat-Lock` 10° mask & 65% multipath reduction), Drift EV (`Uncertainty Scout` +38% Δσ/epoch at lowest cost), Evergreen Van (`PVT_ONLY`), Foothill Compact (`UNSUPPORTED`).
 
+## Phase 5 — Core Gameplay Depth & Tactical Systems
+- **Continuous Diurnal Fuel-Drying Evolution (`EnvironmentEngine.ts`)**: Frame-rate-invariant afternoon VPD canopy moisture drift (`computeCellDryingRatePctPerMin`, `advanceDiurnalFuelDrying`) modulated by fuel type, landform aridity, and rain-shadow/coastal aspect so un-refreshed early observations grow genuinely stale over time (`staleObservedCells`, `meanDiurnalDriftPct`) and rewind cleanly on Undo.
+- **Orbital GNSS Constellation Sky Windows (`ObservationEngine.ts`)**: Deterministic 36-minute orbital cycle (`Nominal Sky Pass`, `Zenith Cluster · Optimal Lock` with `+7.2°` high-angle lock & `+16%` SNR, and `Low-Angle Pass · Canyon Mask` with elevated PDOP & canyon-wall masking for 15° sedans vs 10° Canyon Pickup), surfaced live in the HUD (`Sky · PDOP`), drag preview, and telemetry tab.
+- **Multi-Vehicle Co-Observation Synergies & Mobile Outage Relay (`CoverageEngine.ts`, `GameMap.tsx`)**: Pairing complementary `RAW_OBSERVABLES` specialties across adjacent distinct nodes (`25 < dist <= 220`) forms glowing `+22% CAL` cross-calibration links; during fixed-station outages, an open-sky vehicle bridges differential reference matching (`RELAY +25%`) into dark canyon drainages.
+- **Cross-Level Campaign Progression, Tactical Directives & Field Tech Lab (`techCatalog.ts`, `progressStore.ts`, `CampaignTechModal.tsx`)**: 3 secondary tactical directives per mission (`Lean Dispatch Reserve`, `Cross-Calibrated Fleet / Outage Relay`, `Surgical QC & Ground-Truth`) award milestone Research Grant Points (`GP`, non-farmable per scenario best) to unlock and freely toggle/refund 4 `SIMULATED CAMPAIGN TECH` upgrades (`L1/L5 Dual-Band Firmware`, `Interagency Volunteer Reserve`, `High-Res b_frame Sky Map`, `Rapid Field Oven-Dry Kit`).
+- **Tests**: 20/20 game engine unit tests PASS (`node --test frontend/src/game/tests/simulationEngine.test.ts`), `oxlint` 0 warnings / 0 errors, `build` and `build:judges` pass.
+
 ## Phase 4 — Game Depth & Scientific Visualization
 - Progressive 5-act Field Operations Dossier (`CampaignBriefingModal.tsx`, `ScenarioNarrative` in `presets.ts`) for all 5 campaign levels, custom U.S. regions and Sandbox.
 - Topographic cartography engine (`engine/TerrainContours.ts`): marching-squares contour isolines with index contours and labels, NW hillshade, road water-crossing bridges, exact geo ↔ world projection, haversine distance and compass bearing; latitude-accurate scale bar.
@@ -45,6 +52,5 @@
 - Standard iOS Safari / CoreLocation APIs do not expose automotive raw GNSS observables; mobile/iOS builds operate strictly as a simulation and research visualization platform.
 
 ## Next Actions
-1. Exercise touch drag-and-drop, the FIRMS popover and the Judge Demo bar on a physical iOS Safari / Android Chrome device.
-2. Optionally code-split the game bundle with dynamic `import()` to clear the 500 kB Vite advisory.
-3. Deepen core gameplay mechanics (cross-level progression, fuel drying over time, satellite-geometry observation windows, multi-objective scoring trade-offs).
+1. Exercise touch drag-and-drop, the FIRMS popover, the Field Tech Lab and the Judge Demo bar on a physical iOS Safari / Android Chrome device.
+2. Optionally code-split the game bundle with dynamic `import()` to clear the 500 kB Vite advisory and synchronize `docs/demo_script.md` with the new guided Judge Demo & Tech Lab flow.

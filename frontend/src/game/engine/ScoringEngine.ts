@@ -15,6 +15,7 @@ import type {
   ParkingDurationMin,
   RoadNode,
   ScoreBreakdown,
+  TacticalDirective,
   VehicleState,
 } from '../models/types.ts'
 import { recomputeSpatialFields } from './CoverageEngine.ts'
@@ -52,6 +53,16 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'precision_planner',
     title: 'Precision Planner',
     description: 'Outperform the deterministic random volunteer fleet baseline on the same seed.',
+  },
+  {
+    id: 'synergy_architect',
+    title: 'Cross-Calibration Architect',
+    description: 'Pair complementary RAW_OBSERVABLES specialties nearby to form a cross-calibration or outage relay link.',
+  },
+  {
+    id: 'directive_commander',
+    title: 'Field Operations Lead',
+    description: 'Complete all 3 secondary tactical directives in a single regional mission.',
   },
 ]
 
@@ -101,8 +112,9 @@ export function computeScoreBreakdown(
   const spreadRatio = validSessions > 0 ? uniqueNodes / validSessions : 0
   const budgetEfficiency =
     budgetTotal > 0 ? clamp(1 - (budgetTotal - budgetRemaining) / (budgetTotal * 1.4), 0.3, 1) : 1
+  const synergyBonus = Math.min(14, (metrics.activeSynergyLinks ?? 0) * 7)
   const redundancyBalanceScore = Math.round(
-    clamp((spreadRatio * 0.7 + budgetEfficiency * 0.3) * 100, 0, 100),
+    clamp((spreadRatio * 0.7 + budgetEfficiency * 0.3) * 100 + synergyBonus, 0, 100),
   )
 
   const rmse = metrics.fullFieldRmse
@@ -177,7 +189,82 @@ export function evaluateAchievements(
     unlocked.add('precision_planner')
   }
 
+  if ((state.synergyLinks?.length ?? 0) >= 1 || state.metrics.activeSynergyLinks >= 1) {
+    unlocked.add('synergy_architect')
+  }
+
+  if (
+    state.directives &&
+    state.directives.length >= 3 &&
+    state.directives.every((d) => d.met)
+  ) {
+    unlocked.add('directive_commander')
+  }
+
   return Array.from(unlocked)
+}
+
+/**
+ * Evaluates 3 secondary tactical directives (multi-objective trade-offs across budget reserve,
+ * complementary vehicle cross-calibration/relay synergy, and surgical field/QC precision).
+ */
+export function evaluateTacticalDirectives(
+  state: Pick<
+    GameState,
+    'scenario' | 'budgetTotal' | 'budgetRemaining' | 'metrics' | 'synergyLinks'
+  >,
+): TacticalDirective[] {
+  const obj = state.scenario.objectives
+  const reserveTarget = Math.max(8, Math.round(state.budgetTotal * 0.17))
+  const coverageReady = state.metrics.coveragePct >= obj.targetCoveragePct
+  const budgetMet = coverageReady && state.budgetRemaining >= reserveTarget
+
+  const hasOutage = Boolean(
+    state.scenario.stationOutages && Object.keys(state.scenario.stationOutages).length > 0,
+  )
+  const targetLinks = state.scenario.levelNumber === 1 ? 1 : 2
+  const linkCount = state.synergyLinks.length
+  const synergyMet = hasOutage
+    ? linkCount >= 1 && (state.metrics.outageRelayActive || linkCount >= targetLinks)
+    : linkCount >= targetLinks
+
+  const qcPct = Math.round(state.metrics.observationEfficiency * 100)
+  const surgicalMet =
+    state.metrics.trueAnomaliesConfirmed >= obj.minConfirmedAnomalies &&
+    state.metrics.falsePositivesInspected === 0 &&
+    state.metrics.attemptedEpochsTotal >= 20 &&
+    state.metrics.observationEfficiency >= 0.78
+
+  return [
+    {
+      id: 'dir_budget_reserve',
+      title: 'Lean Dispatch Reserve',
+      detail: `Meet ${obj.targetCoveragePct}% coverage while preserving ≥ ${reserveTarget} cr reserve.`,
+      rewardGp: 1,
+      met: budgetMet,
+      progressLabel: `${state.budgetRemaining}/${reserveTarget} cr`,
+    },
+    {
+      id: 'dir_fleet_synergy',
+      title: hasOutage ? 'Outage Relay & Synergy' : 'Cross-Calibrated Fleet',
+      detail: hasOutage
+        ? 'Bridge the offline station zone with a mobile relay or ≥ 2 complementary vehicle links.'
+        : `Pair ≥ ${targetLinks} complementary RAW specialties across nearby nodes (+22% Δσ).`,
+      rewardGp: 1,
+      met: synergyMet,
+      progressLabel: state.metrics.outageRelayActive
+        ? `Relay + ${linkCount} link${linkCount === 1 ? '' : 's'}`
+        : `${linkCount}/${targetLinks} links`,
+    },
+    {
+      id: 'dir_surgical_qc',
+      title: 'Surgical QC & Ground-Truth',
+      detail: 'Confirm required anomalies with 0 false dispatches and ≥ 78% valid GNSS QC.',
+      rewardGp: 1,
+      met: surgicalMet,
+      progressLabel: `${qcPct}% QC · ${state.metrics.falsePositivesInspected} false`,
+    },
+  ]
 }
 
 /**

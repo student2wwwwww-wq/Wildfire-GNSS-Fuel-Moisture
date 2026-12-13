@@ -29,7 +29,10 @@ import {
   pointInPolygon,
   worldToCell,
 } from '../scenarios/santaBarbaraMap.ts'
-import { syntheticMoistureToSignalShiftDb } from './EnvironmentEngine.ts'
+import {
+  computeCellDryingRatePctPerMin,
+  syntheticMoistureToSignalShiftDb,
+} from './EnvironmentEngine.ts'
 import { SeededRng, clamp, fbm2d } from './prng.ts'
 
 export const FIELD_COLS = 40
@@ -1388,6 +1391,14 @@ export function generateRegionWorld(params: {
         landCover,
         monitorable,
         elevationM,
+        initialTrueMoisturePct: trueMoisturePct,
+        dryingRatePctPerMin: computeCellDryingRatePctPerMin(
+          landCover,
+          landform,
+          center.x,
+          center.y,
+          monitorable,
+        ),
         trueMoisturePct,
         trueAnomalyScore,
         trueSignalShiftDb: syntheticMoistureToSignalShiftDb(trueMoisturePct),

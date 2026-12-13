@@ -23,6 +23,10 @@ import type {
   ObservationSession,
   RoadNode,
   SessionImpact,
+  SynergyLink,
+  TechUpgradeId,
+  Vec2,
+  VehicleSpecialtyId,
   VehicleState,
 } from '../models/types.ts'
 import { syntheticSignalShiftDbToMoisture } from './EnvironmentEngine.ts'
@@ -46,6 +50,189 @@ interface WeightedSource {
   kernelLength: number
 }
 
+interface FleetSynergyEvaluation {
+  links: SynergyLink[]
+  nodeBonusByNodeId: Map<string, number>
+  relayPoints: Vec2[]
+  outageRelayActive: boolean
+}
+
+function collectEligibleSessions(
+  sessions: ObservationSession[],
+  vehicles: VehicleState[],
+  simMinute: number,
+  maxAgeMin = 80,
+): ObservationSession[] {
+  const all: ObservationSession[] = [...sessions]
+  for (const v of vehicles) {
+    if (v.activeSession && v.activeSession.validEpochs > 0) {
+      all.push(v.activeSession)
+    }
+  }
+  return all.filter((s) => {
+    if (s.capability !== 'RAW_OBSERVABLES' || s.validEpochs < 4) return false
+    const obsMin = s.completedAtSimMin ?? simMinute
+    return simMinute - obsMin <= maxAgeMin
+  })
+}
+
+/**
+ * Evaluates multi-vehicle co-observation synergies:
+ *  1. Cross-Calibration Synergy: Two complementary RAW_OBSERVABLES specialties parked at
+ *     distinct nearby nodes (25 < dist <= 220 world units) cross-calibrate local covariance (+22% Δσ).
+ *  2. Mobile Outage Relay: When a fixed station is offline, an open-sky vehicle bridges
+ *     differential reference matching to backcountry canyon vehicles (+25% Δσ).
+ */
+export function computeFleetSynergies(
+  stations: FixedStation[],
+  sessions: ObservationSession[],
+  vehicles: VehicleState[],
+  nodesById: Map<string, RoadNode>,
+  simMinute: number,
+): FleetSynergyEvaluation {
+  const specByVehId = new Map(vehicles.map((v) => [v.id, v.spec]))
+  const eligible = collectEligibleSessions(sessions, vehicles, simMinute, 85)
+
+  // Latest active/recent specialty & vehicle name per distinct road node
+  const nodePresence = new Map<
+    string,
+    { node: RoadNode; specialty: VehicleSpecialtyId; vehicleName: string; validEpochs: number }
+  >()
+  for (const s of eligible) {
+    const node = nodesById.get(s.nodeId)
+    const spec = specByVehId.get(s.vehicleId)
+    if (!node || !spec) continue
+    const prev = nodePresence.get(node.id)
+    if (!prev || s.validEpochs >= prev.validEpochs) {
+      nodePresence.set(node.id, {
+        node,
+        specialty: spec.specialty,
+        vehicleName: spec.name,
+        validEpochs: s.validEpochs,
+      })
+    }
+  }
+
+  // Open-sky mobile reference relay points (within 380 units of any online fixed station)
+  const onlineStations = stations.filter((st) => st.online)
+  const offlineStations = stations.filter((st) => !st.online)
+  const relayNodes: Array<{ node: RoadNode; vehicleName: string }> = []
+  for (const entry of nodePresence.values()) {
+    if (entry.node.horizonClearance < 0.78 || entry.validEpochs < 6) continue
+    const nearOnline = onlineStations.some(
+      (st) => Math.hypot(entry.node.x - st.x, entry.node.y - st.y) <= 380,
+    )
+    if (nearOnline) {
+      relayNodes.push({ node: entry.node, vehicleName: entry.vehicleName })
+    }
+  }
+
+  const links: SynergyLink[] = []
+  const nodeBonusByNodeId = new Map<string, number>()
+  const entries = Array.from(nodePresence.values())
+
+  const boostNode = (nodeId: string, mult: number) => {
+    nodeBonusByNodeId.set(nodeId, Math.max(nodeBonusByNodeId.get(nodeId) ?? 1, mult))
+  }
+
+  // 1. Cross-Calibration Synergy links between distinct nearby nodes with different specialties
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      const a = entries[i]
+      const b = entries[j]
+      if (a.specialty === b.specialty) continue
+      const dist = Math.hypot(a.node.x - b.node.x, a.node.y - b.node.y)
+      if (dist > 25 && dist <= 220) {
+        links.push({
+          id: `syn_cal_${a.node.id}_${b.node.id}`,
+          kind: 'cross_calibration',
+          fromNodeId: a.node.id,
+          toNodeId: b.node.id,
+          fromX: a.node.x,
+          fromY: a.node.y,
+          toX: b.node.x,
+          toY: b.node.y,
+          bonusPct: 22,
+          label: `Cross-Calibration (${a.vehicleName} ↔ ${b.vehicleName} · +22% Δσ)`,
+        })
+        boostNode(a.node.id, 1.22)
+        boostNode(b.node.id, 1.22)
+      }
+    }
+  }
+
+  // 2. Outage Reference Relay links when a fixed station is offline
+  let outageRelayActive = false
+  if (offlineStations.length > 0 && relayNodes.length > 0) {
+    for (const entry of entries) {
+      const nearOffline = offlineStations.some(
+        (st) => Math.hypot(entry.node.x - st.x, entry.node.y - st.y) <= 270,
+      )
+      if (!nearOffline) continue
+      // Find closest open-sky relay node (distinct from entry)
+      let bestRelay: { node: RoadNode; vehicleName: string } | null = null
+      let bestDist = Infinity
+      for (const rn of relayNodes) {
+        if (rn.node.id === entry.node.id) continue
+        const d = Math.hypot(rn.node.x - entry.node.x, rn.node.y - entry.node.y)
+        if (d <= 320 && d < bestDist) {
+          bestDist = d
+          bestRelay = rn
+        }
+      }
+      if (bestRelay) {
+        outageRelayActive = true
+        const pairKey = `syn_rel_${bestRelay.node.id}_${entry.node.id}`
+        if (!links.some((l) => l.id === pairKey)) {
+          links.push({
+            id: pairKey,
+            kind: 'outage_relay',
+            fromNodeId: bestRelay.node.id,
+            toNodeId: entry.node.id,
+            fromX: bestRelay.node.x,
+            fromY: bestRelay.node.y,
+            toX: entry.node.x,
+            toY: entry.node.y,
+            bonusPct: 25,
+            label: `Mobile Outage Relay (${bestRelay.vehicleName} → ${entry.node.name} · +25% Δσ)`,
+          })
+        }
+        boostNode(entry.node.id, 1.25)
+        boostNode(bestRelay.node.id, 1.15)
+      }
+    }
+  }
+
+  return {
+    links,
+    nodeBonusByNodeId,
+    relayPoints: relayNodes.map((r) => ({ x: r.node.x, y: r.node.y })),
+    outageRelayActive,
+  }
+}
+
+export function evaluateFleetSynergyLinks(
+  stations: FixedStation[],
+  sessions: ObservationSession[],
+  vehicles: VehicleState[],
+  nodes: RoadNode[],
+  simMinute: number,
+): SynergyLink[] {
+  const nodesById = new Map(nodes.map((n) => [n.id, n]))
+  return computeFleetSynergies(stations, sessions, vehicles, nodesById, simMinute).links
+}
+
+export function getActiveMobileRelayPoints(
+  stations: FixedStation[],
+  sessions: ObservationSession[],
+  vehicles: VehicleState[],
+  nodes: RoadNode[],
+  simMinute: number,
+): Vec2[] {
+  const nodesById = new Map(nodes.map((n) => [n.id, n]))
+  return computeFleetSynergies(stations, sessions, vehicles, nodesById, simMinute).relayPoints
+}
+
 function buildObservationSources(
   stations: FixedStation[],
   sessions: ObservationSession[],
@@ -54,6 +241,8 @@ function buildObservationSources(
   cellsByIndex: Map<number, EnvironmentCell>,
   inspections: FieldInspectionRecord[],
   simMinute: number,
+  synergyEval: FleetSynergyEvaluation,
+  activeUpgrades: TechUpgradeId[],
 ): WeightedSource[] {
   const sources: WeightedSource[] = []
 
@@ -106,7 +295,9 @@ function buildObservationSources(
     const spec = vehicleSpecById.get(s.vehicleId)
     const reachMult = spec?.coverageReachMultiplier ?? 1
     const freshMult = spec?.freshnessHalfLifeMultiplier ?? 1
-    const uncGainMult = spec?.uncertaintyGainMultiplier ?? 1
+    const skyCalibBoost = activeUpgrades.includes('sky_calibration_map') ? 1.18 : 1.0
+    const synergyBoost = synergyEval.nodeBonusByNodeId.get(node.id) ?? 1.0
+    const uncGainMult = (spec?.uncertaintyGainMultiplier ?? 1) * skyCalibBoost * synergyBoost
 
     const priorVisits = nodeVisitCounts.get(s.nodeId) ?? 0
     nodeVisitCounts.set(s.nodeId, priorVisits + 1)
@@ -123,10 +314,11 @@ function buildObservationSources(
     const ageMin = Math.max(0, simMinute - observedAtMin)
     const freshness = Math.pow(0.5, ageMin / (FRESHNESS_HALF_LIFE_MIN * freshMult))
 
-    // Precision scales with sqrt(validEpochs) * vehicle uncertainty specialty multiplier
+    // Precision scales with sqrt(validEpochs) * vehicle uncertainty specialty * synergy * diurnal freshness retention
     const epochStrength =
-      Math.sqrt(s.validEpochs) * 0.58 * uncGainMult * repeatFactor * (0.45 + 0.55 * freshness)
+      Math.sqrt(s.validEpochs) * 0.58 * uncGainMult * repeatFactor * (0.38 + 0.62 * freshness)
 
+    const synergyReachMult = synergyBoost > 1 ? 1.08 : 1.0
     sources.push({
       x: node.x,
       y: node.y,
@@ -136,7 +328,10 @@ function buildObservationSources(
       fromVehicle: true,
       validEpochs: s.validEpochs,
       observedAtMin,
-      kernelLength: (VEHICLE_KERNEL_LENGTH + Math.min(14, Math.sqrt(s.validEpochs) * 1.15)) * reachMult,
+      kernelLength:
+        (VEHICLE_KERNEL_LENGTH + Math.min(14, Math.sqrt(s.validEpochs) * 1.15)) *
+        reachMult *
+        synergyReachMult,
     })
   }
 
@@ -169,9 +364,11 @@ export function recomputeSpatialFields(
   nodes: RoadNode[],
   inspections: FieldInspectionRecord[],
   simMinute: number,
+  activeUpgrades: TechUpgradeId[] = [],
 ): NetworkMetrics {
   const nodesById = new Map(nodes.map((n) => [n.id, n]))
   const cellsByIndex = new Map(cells.map((c) => [c.index, c]))
+  const synergyEval = computeFleetSynergies(stations, sessions, vehicles, nodesById, simMinute)
   const sources = buildObservationSources(
     stations,
     sessions,
@@ -180,13 +377,18 @@ export function recomputeSpatialFields(
     cellsByIndex,
     inspections,
     simMinute,
+    synergyEval,
+    activeUpgrades,
   )
+  const hasOvenKit = activeUpgrades.includes('mobile_oven_kit')
 
   let monitorableCells = 0
   let observedCells = 0
   let vehicleOnlyOrImprovedCells = 0
   let sumUncertainty = 0
   let sumFreshness = 0
+  let sumDiurnalDrift = 0
+  let staleObservedCells = 0
   let redundantCells = 0
   let sqErrObserved = 0
   let sqErrFull = 0
@@ -204,6 +406,7 @@ export function recomputeSpatialFields(
     }
 
     monitorableCells += 1
+    sumDiurnalDrift += Math.max(0, (cell.initialTrueMoisturePct ?? cell.trueMoisturePct) - cell.trueMoisturePct)
     if (cell.trueAnomalyScore >= DRY_ANOMALY_THRESHOLD_SCORE) {
       trueAnomaliesTotal += 1
     }
@@ -257,6 +460,9 @@ export function recomputeSpatialFields(
       if (cell.observedByVehicle && !cell.observedByStation) {
         vehicleOnlyOrImprovedCells += 1
       }
+      if (cell.observedByVehicle && cell.freshness < 0.62) {
+        staleObservedCells += 1
+      }
       if (strongSourceCount >= 2) {
         redundantCells += 1
       }
@@ -275,7 +481,8 @@ export function recomputeSpatialFields(
     if (cell.inspected) {
       cell.priorityScore = 0
     } else if (cell.estimatedMoisturePct !== null) {
-      const drynessSignal = clamp((86 - cell.estimatedMoisturePct) / 26, 0, 1)
+      const drynessThreshold = hasOvenKit ? 88.5 : 86
+      const drynessSignal = clamp((drynessThreshold - cell.estimatedMoisturePct) / 26, 0, 1)
       const confidenceFactor = 1 - cell.uncertainty * 0.45
       const vegetationWeight = cell.landCover === 'chaparral' || cell.landCover === 'dense_forest' ? 1.0 : 0.72
       cell.priorityScore = Number(clamp(drynessSignal * confidenceFactor * vegetationWeight, 0, 1).toFixed(3))
@@ -328,6 +535,11 @@ export function recomputeSpatialFields(
     falsePositivesInspected,
     vehicleCoverageGainPct:
       monitorableCells > 0 ? Number(((vehicleOnlyOrImprovedCells / monitorableCells) * 100).toFixed(1)) : 0,
+    meanDiurnalDriftPct:
+      monitorableCells > 0 ? Number((sumDiurnalDrift / monitorableCells).toFixed(2)) : 0,
+    staleObservedCells,
+    activeSynergyLinks: synergyEval.links.length,
+    outageRelayActive: synergyEval.outageRelayActive,
   }
 }
 

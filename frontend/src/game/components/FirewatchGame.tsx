@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   BookOpen,
+  Cpu,
   Globe2,
   Pause,
   Play,
@@ -25,6 +26,7 @@ import type {
   SandboxConfig,
   ScenarioId,
   SimulationSpeed,
+  TechUpgradeId,
 } from '../models/types.ts'
 import { fetchLiveFireContext, type LiveFireContext } from '../../liveContext.ts'
 import { projectLiveHotspotsToRegion } from '../engine/firmsProjection.ts'
@@ -52,13 +54,18 @@ import {
 import { CAMPAIGN_LEVELS } from '../scenarios/presets.ts'
 import { soundFx } from '../audio/soundEffects.ts'
 import {
+  getGrantPoolSummary,
   loadPlayerProgress,
   mergeScenarioResult,
+  resetTechUpgrades,
   savePlayerProgress,
+  toggleTechUpgrade,
+  unlockTechUpgrade,
   type PlayerProgress,
 } from '../storage/progressStore.ts'
 import { VehicleTopDownSprite } from '../rendering/VehicleRenderer.tsx'
 import { CampaignBriefingModal } from './CampaignBriefingModal.tsx'
+import { CampaignTechModal } from './CampaignTechModal.tsx'
 import { DemoDirectorBar } from './DemoDirectorBar.tsx'
 import { FleetPanel, type RailTabId } from './FleetPanel.tsx'
 import { GameMap } from './GameMap.tsx'
@@ -93,11 +100,13 @@ export default function FirewatchGame() {
   const [showResultsModal, setShowResultsModal] = useState(false)
   const [showUsMapModal, setShowUsMapModal] = useState(false)
   const [showBriefingModal, setShowBriefingModal] = useState(false)
+  const [showTechModal, setShowTechModal] = useState(false)
   const [showLiveFirmsOverlay, setShowLiveFirmsOverlay] = useState(false)
   const [activeEventAlert, setActiveEventAlert] = useState<DynamicEvent | null>(null)
   const [liveContext, setLiveContext] = useState<LiveFireContext | null>(null)
   const [muted, setMuted] = useState(() => soundFx.isMuted())
   const [progress, setProgress] = useState<PlayerProgress>({ achievements: [], scenarios: {} })
+  const grantPool = useMemo(() => getGrantPoolSummary(progress), [progress])
 
   // Interactive Guided Judge Demo Director state
   const [showDemoBar, setShowDemoBar] = useState(false)
@@ -134,13 +143,29 @@ export default function FirewatchGame() {
     loadPlayerProgress().then((loaded) => {
       if (!active) return
       setProgress(loaded)
-      if (loaded.achievements.length > 0) {
-        setState((prev) => ({
-          ...prev,
-          unlockedAchievements: Array.from(
-            new Set([...prev.unlockedAchievements, ...loaded.achievements]),
-          ),
-        }))
+      const loadedPool = getGrantPoolSummary(loaded)
+      if (loaded.achievements.length > 0 || loadedPool.activeUpgrades.length > 0) {
+        setState((prev) => {
+          if (
+            loadedPool.activeUpgrades.length > 0 &&
+            prev.simMinute === 0 &&
+            prev.sessionsHistory.length === 0 &&
+            prev.inspections.length === 0
+          ) {
+            return createGameState(
+              prev.scenario.id,
+              prev.scenario.mode === 'sandbox' ? prev.sandboxConfig : undefined,
+              loaded.achievements,
+              loadedPool.activeUpgrades,
+            )
+          }
+          return {
+            ...prev,
+            unlockedAchievements: Array.from(
+              new Set([...prev.unlockedAchievements, ...loaded.achievements]),
+            ),
+          }
+        })
       }
     })
     return () => {
@@ -224,6 +249,11 @@ export default function FirewatchGame() {
         state.metrics.coveragePct,
         state.phase === 'won',
         state.unlockedAchievements,
+        {
+          beatsRandom: Boolean(state.baselineComparison?.playerBeatsRandom),
+          directivesMetCount: state.directives.filter((d) => d.met).length,
+          isSandbox: state.scenario.mode === 'sandbox',
+        },
       )
       setProgress(updated)
       void savePlayerProgress(updated)
@@ -306,9 +336,19 @@ export default function FirewatchGame() {
   }, [dragState, clientToWorld])
 
   const switchScenario = useCallback(
-    (scenarioId: ScenarioId, sandboxOverrides?: Partial<SandboxConfig>, keepBriefingOpen = false) => {
+    (
+      scenarioId: ScenarioId,
+      sandboxOverrides?: Partial<SandboxConfig>,
+      keepBriefingOpen = false,
+      upgradesOverride?: TechUpgradeId[],
+    ) => {
       soundFx.play('click')
-      const next = createGameState(scenarioId, sandboxOverrides, progress.achievements)
+      const next = createGameState(
+        scenarioId,
+        sandboxOverrides,
+        progress.achievements,
+        upgradesOverride ?? grantPool.activeUpgrades,
+      )
       prevPhaseRef.current = 'active'
       prevSessionsLenRef.current = 0
       prevEventsCountRef.current = 0
@@ -321,13 +361,19 @@ export default function FirewatchGame() {
       setShowOnboarding(true)
       setShowImpact(true)
     },
-    [progress.achievements],
+    [progress.achievements, grantPool.activeUpgrades],
   )
 
   const handleGenerateCustomRegion = useCallback(
-    (lat: number, lon: number) => {
+    (lat: number, lon: number, upgradesOverride?: TechUpgradeId[]) => {
       soundFx.play('deploy')
-      const next = createCustomUsRegionState(lat, lon, progress.achievements)
+      const next = createCustomUsRegionState(
+        lat,
+        lon,
+        progress.achievements,
+        undefined,
+        upgradesOverride ?? grantPool.activeUpgrades,
+      )
       prevPhaseRef.current = 'active'
       prevSessionsLenRef.current = 0
       prevEventsCountRef.current = 0
@@ -354,7 +400,7 @@ export default function FirewatchGame() {
       setShowOnboarding(true)
       setShowImpact(true)
     },
-    [progress.achievements, liveContext],
+    [progress.achievements, grantPool.activeUpgrades, liveContext],
   )
 
   const handleRestart = useCallback(() => {
@@ -426,7 +472,10 @@ export default function FirewatchGame() {
         if (occupiedOrTargeted) continue
         const check = previewDeployment(prev, veh.id, n.x, n.y, veh.selectedDuration)
         if (!check.valid || !check.nodeId) continue
-        const candidateScore = check.estimatedNewCells * 2 - check.diminishingReturnPct * 0.05
+        const synergyBonus = check.synergyPreview ? 3.5 : 0
+        const skyBonus = check.estimatedValidEpochs * 0.12
+        const candidateScore =
+          check.estimatedNewCells * 2 + synergyBonus + skyBonus - check.diminishingReturnPct * 0.05
         if (candidateScore > bestScore) {
           bestScore = candidateScore
           bestNodeId = n.id
@@ -595,6 +644,7 @@ export default function FirewatchGame() {
         setShowBriefingModal(false)
         setShowResultsModal(false)
         setShowUsMapModal(false)
+        setShowTechModal(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -677,6 +727,23 @@ export default function FirewatchGame() {
               {formatSimClock(state.simMinute)} / {formatSimClock(state.timeLimitMin)}
             </strong>
           </div>
+          <div
+            className="fw-kpi"
+            title={`${state.constellation.label} (PDOP ${state.constellation.pdop.toFixed(2)}) · ${state.constellation.nextPhaseLabel} — ${state.constellation.tacticalNote}`}
+          >
+            <span>Sky · PDOP {state.constellation.pdop.toFixed(1)}</span>
+            <strong
+              className={
+                state.constellation.phase === 'zenith_cluster'
+                  ? 'good'
+                  : state.constellation.phase === 'canyon_occlusion'
+                    ? 'warn'
+                    : ''
+              }
+            >
+              {state.constellation.shortLabel}
+            </strong>
+          </div>
         </div>
 
         {/* Speed Controls + Utility Actions */}
@@ -746,6 +813,19 @@ export default function FirewatchGame() {
           >
             <BookOpen size={13} />
             <span>Briefing</span>
+          </button>
+
+          <button
+            type="button"
+            className="fw-icon-btn"
+            onClick={() => {
+              soundFx.play('click')
+              setShowTechModal(true)
+            }}
+            title="Open Campaign Research Grants & Field Tech Upgrades"
+          >
+            <Cpu size={13} />
+            <span>Tech ({grantPool.availableGp} GP)</span>
           </button>
 
           <button
@@ -874,9 +954,14 @@ export default function FirewatchGame() {
           activeTab={railTab}
           onChangeTab={setRailTab}
           liveFireSummary={liveFireSummary}
+          availableGp={grantPool.availableGp}
           onOpenBriefing={() => {
             soundFx.play('click')
             setShowBriefingModal(true)
+          }}
+          onOpenTechLab={() => {
+            soundFx.play('click')
+            setShowTechModal(true)
           }}
           fieldDispatchMode={fieldDispatchMode}
           onToggleFieldMode={() => {
@@ -941,6 +1026,7 @@ export default function FirewatchGame() {
       {showResultsModal && (
         <MissionResultsModal
           state={state}
+          availableGp={grantPool.availableGp}
           onClose={() => setShowResultsModal(false)}
           onRestart={handleRestart}
           onSwitchScenario={(id) => switchScenario(id)}
@@ -948,6 +1034,79 @@ export default function FirewatchGame() {
             setShowResultsModal(false)
             setShowUsMapModal(true)
           }}
+          onOpenTechLab={() => {
+            setShowResultsModal(false)
+            setShowTechModal(true)
+          }}
+        />
+      )}
+
+      {/* Campaign Research Grants & Field Tech Upgrade Lab Modal */}
+      {showTechModal && (
+        <CampaignTechModal
+          progress={progress}
+          appliedUpgrades={state.activeUpgrades}
+          onUnlockUpgrade={(id) => {
+            soundFx.play('deploy')
+            const updated = unlockTechUpgrade(progress, id)
+            setProgress(updated)
+            void savePlayerProgress(updated)
+            if (state.simMinute === 0 && state.sessionsHistory.length === 0 && state.inspections.length === 0) {
+              const nextActive = getGrantPoolSummary(updated).activeUpgrades
+              if (state.scenario.id === 'custom_us_region') {
+                handleGenerateCustomRegion(state.region.centerLat, state.region.centerLon, nextActive)
+              } else {
+                switchScenario(
+                  state.scenario.id,
+                  state.scenario.mode === 'sandbox' ? state.sandboxConfig : undefined,
+                  false,
+                  nextActive,
+                )
+              }
+            }
+          }}
+          onToggleUpgrade={(id) => {
+            soundFx.play('click')
+            const updated = toggleTechUpgrade(progress, id)
+            setProgress(updated)
+            void savePlayerProgress(updated)
+            if (state.simMinute === 0 && state.sessionsHistory.length === 0 && state.inspections.length === 0) {
+              const nextActive = getGrantPoolSummary(updated).activeUpgrades
+              if (state.scenario.id === 'custom_us_region') {
+                handleGenerateCustomRegion(state.region.centerLat, state.region.centerLon, nextActive)
+              } else {
+                switchScenario(
+                  state.scenario.id,
+                  state.scenario.mode === 'sandbox' ? state.sandboxConfig : undefined,
+                  false,
+                  nextActive,
+                )
+              }
+            }
+          }}
+          onResetUpgrades={() => {
+            soundFx.play('click')
+            const updated = resetTechUpgrades(progress)
+            setProgress(updated)
+            void savePlayerProgress(updated)
+            if (state.simMinute === 0 && state.sessionsHistory.length === 0 && state.inspections.length === 0) {
+              if (state.scenario.id === 'custom_us_region') {
+                handleGenerateCustomRegion(state.region.centerLat, state.region.centerLon, [])
+              } else {
+                switchScenario(
+                  state.scenario.id,
+                  state.scenario.mode === 'sandbox' ? state.sandboxConfig : undefined,
+                  false,
+                  [],
+                )
+              }
+            }
+          }}
+          onApplyAndRestart={() => {
+            setShowTechModal(false)
+            handleRestart()
+          }}
+          onClose={() => setShowTechModal(false)}
         />
       )}
 

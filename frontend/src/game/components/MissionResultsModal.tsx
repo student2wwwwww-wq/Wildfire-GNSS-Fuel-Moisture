@@ -2,29 +2,42 @@
 // Transparent 7-Dimension Score Breakdown, and Achievements Modal.
 
 import { Link } from 'react-router-dom'
-import { Award, BarChart3, CheckCircle2, RotateCcw, Sparkles, Trophy, X } from 'lucide-react'
+import { Award, BarChart3, CheckCircle2, Circle, Cpu, RotateCcw, Sparkles, Trophy, X } from 'lucide-react'
 import type { GameState, ScenarioId } from '../models/types.ts'
 import { ACHIEVEMENTS } from '../engine/ScoringEngine.ts'
+import { computeScenarioGrantPoints } from '../storage/progressStore.ts'
 
 import { CAMPAIGN_LEVELS } from '../scenarios/presets.ts'
 import { NetworkTrajectoryChart } from './TelemetryCharts.tsx'
 
 interface MissionResultsModalProps {
   state: GameState
+  availableGp?: number
   onClose: () => void
   onRestart: () => void
   onSwitchScenario: (id: ScenarioId) => void
   onOpenUsMap: () => void
+  onOpenTechLab?: () => void
 }
 
 export function MissionResultsModal({
   state,
+  availableGp = 0,
   onClose,
   onRestart,
   onSwitchScenario,
   onOpenUsMap,
+  onOpenTechLab,
 }: MissionResultsModalProps) {
   const { score, baselineComparison, phase, endReason } = state
+  const directivesMetCount = state.directives.filter((d) => d.met).length
+  const earnedRunGp = computeScenarioGrantPoints(
+    phase === 'won',
+    score.rating,
+    Boolean(baselineComparison?.playerBeatsRandom),
+    directivesMetCount,
+    state.scenario.mode === 'sandbox',
+  )
   const currentLvlIdx = CAMPAIGN_LEVELS.findIndex((l) => l.id === state.scenario.id)
   const nextLevel =
     currentLvlIdx >= 0 && currentLvlIdx < CAMPAIGN_LEVELS.length - 1
@@ -154,6 +167,57 @@ export function MissionResultsModal({
             </div>
           </section>
         )}
+
+        {/* Tactical Bonus Directives & Research Grant Stipend Summary */}
+        <section style={{ marginTop: 13 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 7 }}>
+            <h3 style={{ fontSize: 12.5, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#123B32', margin: 0 }}>
+              <Cpu size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} />
+              Tactical Directives ({directivesMetCount}/{state.directives.length}) · Run Stipend: {earnedRunGp} GP
+            </h3>
+            {onOpenTechLab && (
+              <button
+                type="button"
+                className="fw-mini-btn primary"
+                onClick={onOpenTechLab}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              >
+                <Cpu size={12} />
+                Field Tech Lab ({availableGp} GP)
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 7 }}>
+            {state.directives.map((dir) => (
+              <div
+                key={dir.id}
+                style={{
+                  background: dir.met ? '#effaf3' : '#f7f8f5',
+                  border: `1px solid ${dir.met ? '#4CAF78' : '#d7e0d8'}`,
+                  borderRadius: 9,
+                  padding: '7px 10px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, fontWeight: 750, color: '#123B32' }}>
+                  <span>
+                    {dir.met ? (
+                      <CheckCircle2 size={12} style={{ marginRight: 4, verticalAlign: '-1px', color: '#16a34a' }} />
+                    ) : (
+                      <Circle size={12} style={{ marginRight: 4, verticalAlign: '-1px', color: '#64748b' }} />
+                    )}
+                    {dir.title}
+                  </span>
+                  <span style={{ fontSize: 10.5, color: dir.met ? '#15803d' : '#58706b' }}>
+                    +{dir.rewardGp} GP · {dir.progressLabel}
+                  </span>
+                </div>
+                <div style={{ fontSize: 11, color: '#4d645f', marginTop: 2, lineHeight: 1.35 }}>
+                  {dir.detail}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* Transparent 7-Dimension Score Breakdown */}
         <section style={{ marginTop: 13 }}>
