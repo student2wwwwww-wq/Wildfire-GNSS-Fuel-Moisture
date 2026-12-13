@@ -3,9 +3,11 @@
 // on the continental United States (or press Random Region) to synthesize a
 // deterministic simulation map using the unified procedural algorithm.
 
-import { useMemo, useRef, useState } from 'react'
-import { Compass, Dices, MapPin, Mountain, Play, Sparkles, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Compass, Dices, Flame, MapPin, Mountain, Play, Sparkles, X } from 'lucide-react'
 import type { ScenarioId } from '../models/types.ts'
+import type { FireRecord } from '../../types.ts'
+import { fetchLiveFireContext } from '../../liveContext.ts'
 import {
   LANDFORM_LABELS,
   classifyUsCoordinate,
@@ -81,6 +83,20 @@ export function UsRegionSelectorModal({
     lat: currentLat,
     lon: currentLon,
   })
+  const [liveHotspots, setLiveHotspots] = useState<FireRecord[]>([])
+  const [liveFetchedAt, setLiveFetchedAt] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    fetchLiveFireContext(false).then((ctx) => {
+      if (!active || !ctx) return
+      setLiveHotspots(ctx.firmsUs.length > 0 ? ctx.firmsUs : ctx.firmsCa)
+      setLiveFetchedAt(ctx.fetchedAt)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const preview = useMemo(() => {
     const info = classifyUsCoordinate(pickedCoord.lat, pickedCoord.lon)
@@ -222,7 +238,14 @@ export function UsRegionSelectorModal({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#a7e2c8', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
                 <Compass size={12} style={{ marginRight: 5, verticalAlign: '-1px' }} />
-                Click anywhere on U.S. map to synthesize terrain
+                Click anywhere on U.S. map
+                {liveHotspots.length > 0 && (
+                  <span style={{ color: '#ff9b74', marginLeft: 8 }}>
+                    <Flame size={11} style={{ marginRight: 2, verticalAlign: '-1px' }} />
+                    LIVE FIRMS: {liveHotspots.length.toLocaleString()} (24h
+                    {liveFetchedAt ? ` · ${liveFetchedAt.slice(11, 16)}Z` : ''})
+                  </span>
+                )}
               </span>
               <button
                 type="button"
@@ -270,6 +293,27 @@ export function UsRegionSelectorModal({
                 <text x="305" y="195">PLAINS</text>
                 <text x="442" y="182">APPALACHIANS</text>
               </g>
+
+              {/* Live NASA FIRMS 24h VIIRS NOAA-20 Thermal Hotspot Overlay (context only) */}
+              {liveHotspots.length > 0 && (
+                <g pointerEvents="none">
+                  {liveHotspots
+                    .filter((_, idx) => idx % Math.max(1, Math.floor(liveHotspots.length / 450)) === 0)
+                    .map((h) => {
+                      const pt = geoToUsSvg(h.lat, h.lon)
+                      return (
+                        <circle
+                          key={`lf_${h.id}`}
+                          cx={pt.x.toFixed(1)}
+                          cy={pt.y.toFixed(1)}
+                          r="2.3"
+                          fill="#FF4D2E"
+                          fillOpacity="0.72"
+                        />
+                      )
+                    })}
+                </g>
+              )}
 
               {/* 5 Campaign Level Markers */}
               {CAMPAIGN_LEVELS.map((lvl) => {

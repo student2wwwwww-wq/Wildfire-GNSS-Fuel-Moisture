@@ -7,8 +7,9 @@ import {
   useMap,
   TileLayer,
 } from 'react-leaflet'
-import { AlertTriangle, Layers } from 'lucide-react'
+import { AlertTriangle, Layers, RefreshCw } from 'lucide-react'
 import { fetchFires, fetchSites } from './api'
+import { fetchLiveFireContext } from './liveContext'
 import { ModeBadge } from './components/ModeBadge'
 import type { FireRecord, SiteRecord } from './types'
 
@@ -44,9 +45,14 @@ function PointDetails({point}:{point:Point}){
       </section>
     })}
     {'time' in point ? <section>
-      <b>{point.layer==='firms'?'NASA FIRMS · VIIRS N20':'CAL FIRE'}</b>
+      <b>{point.layer==='firms'?'NASA FIRMS · VIIRS N20 (24h)':'CAL FIRE'}</b>
       <div>{point.layer==='firms'?'Detected':'Started'} {point.time.slice(0,16).replace('T',' ')} UTC</div>
-      {point.layer==='firms' && <div>Confidence: {String(point.metadata?.confidence??'Unavailable')}</div>}
+      {point.layer==='firms' && <>
+        <div>Confidence: {String(point.metadata?.confidence??'Unavailable')}</div>
+        {point.metadata?.frp !== undefined && <div>Fire Radiative Power (FRP): {String(point.metadata.frp)} MW</div>}
+        {point.metadata?.bright_ti4 !== undefined && <div>Brightness TI4: {String(point.metadata.bright_ti4)} K</div>}
+        {point.metadata?.daynight !== undefined && <div>Pass: {point.metadata.daynight === 'D' ? 'Daytime' : 'Nighttime'}</div>}
+      </>}
     </section> : <>
       {!rows.length && <p>No archived summary for this station.</p>}
       <Link className="btn btn-primary mt-2" to={point.layer==='pbo'?'/analysis?site='+encodeURIComponent(point.id)+'&radius=15000':'/analysis'}>{point.layer==='pbo'?'Compare nearby foliage · 15 km':'Explore the Chamise example'}</Link>
@@ -57,17 +63,26 @@ function PointDetails({point}:{point:Point}){
 export default function GeospatialMap() {
   const [pboSites, setPboSites] = useState<SiteRecord[]>([])
   const [dryadSites, setDryadSites] = useState<SiteRecord[]>([])
-  const [firmsFires, setFirmsFires] = useState<FireRecord[]>([])
+  const [firmsCa, setFirmsCa] = useState<FireRecord[]>([])
+  const [firmsUs, setFirmsUs] = useState<FireRecord[]>([])
   const [calfireFires, setCalfireFires] = useState<FireRecord[]>([])
+  const [liveMeta, setLiveMeta] = useState<{ live: boolean; fetchedAt: string | null }>({
+    live: false,
+    fetchedAt: null,
+  })
+  const [refreshing, setRefreshing] = useState(false)
   const [layers, setLayers] = useState({
     pbo: true,
     dryad: true,
     firms: true,
+    usWideFirms: false,
     calfire: false,
     closestLink: true,
   })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  const firmsFires = layers.usWideFirms && firmsUs.length > 0 ? firmsUs : firmsCa
 
   useEffect(() => {
     let active = true
@@ -76,13 +91,23 @@ export default function GeospatialMap() {
       fetchSites('dryad_field', 500),
       fetchFires('firms', 600),
       fetchFires('calfire', 600),
+      fetchLiveFireContext(false),
     ])
-      .then(([pbo, dryad, firms, calfire]) => {
+      .then(([pbo, dryad, firms, calfire, liveCtx]) => {
         if (!active) return
         setPboSites(pbo.sites)
         setDryadSites(dryad.sites)
-        setFirmsFires(firms.records.filter((r) => r.quality))
-        setCalfireFires(calfire.records.filter((r) => r.quality))
+        if (liveCtx) {
+          setFirmsCa(liveCtx.firmsCa.length > 0 ? liveCtx.firmsCa : firms.records.filter((r) => r.quality))
+          setFirmsUs(liveCtx.firmsUs)
+          setCalfireFires(liveCtx.calfire.length > 0 ? liveCtx.calfire : calfire.records.filter((r) => r.quality))
+          setLiveMeta({ live: true, fetchedAt: liveCtx.fetchedAt })
+        } else {
+          setFirmsCa(firms.records.filter((r) => r.quality))
+          setFirmsUs([])
+          setCalfireFires(calfire.records.filter((r) => r.quality))
+          setLiveMeta({ live: false, fetchedAt: null })
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load geospatial layers')
@@ -94,6 +119,21 @@ export default function GeospatialMap() {
       active = false
     }
   }, [])
+
+  async function handleRefreshLive() {
+    setRefreshing(true)
+    try {
+      const liveCtx = await fetchLiveFireContext(true)
+      if (liveCtx) {
+        if (liveCtx.firmsCa.length > 0) setFirmsCa(liveCtx.firmsCa)
+        if (liveCtx.firmsUs.length > 0) setFirmsUs(liveCtx.firmsUs)
+        if (liveCtx.calfire.length > 0) setCalfireFires(liveCtx.calfire)
+        setLiveMeta({ live: true, fetchedAt: liveCtx.fetchedAt })
+      }
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const closestPair = useMemo(() => {
     const ctdm = pboSites.find((s) => s.id === 'pbo_h2o:ctdm')
@@ -125,13 +165,31 @@ export default function GeospatialMap() {
   return (
     <div className="d-flex flex-column gap-3">
       <div>
-        <div className="d-flex align-items-center gap-2 flex-wrap mb-1">
-          <h2 className="h4 fw-bold mb-0">Where are the monitoring gaps?</h2>
-          <ModeBadge mode="historical" label="HISTORICAL STATIONS" />
-          <ModeBadge mode="context" />
+        <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-1">
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            <h2 className="h4 fw-bold mb-0">Where are the monitoring gaps?</h2>
+            <ModeBadge mode="historical" label="HISTORICAL STATIONS" />
+            <ModeBadge
+              mode={liveMeta.live ? 'live' : 'context'}
+              label={
+                liveMeta.live
+                  ? `LIVE FIRMS 24H · ${liveMeta.fetchedAt ? liveMeta.fetchedAt.slice(11, 16) + ' UTC' : 'AUTO'}`
+                  : 'WILDFIRE CONTEXT'
+              }
+            />
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1"
+            onClick={handleRefreshLive}
+            disabled={refreshing}
+          >
+            <RefreshCw size={13} />
+            {refreshing ? 'Refreshing…' : 'Refresh Live FIRMS'}
+          </button>
         </div>
         <p className="text-muted small mb-0">
-          Tap a colored point or pick a location from the list. Blue shows GNSS reflections, green shows fuel moisture, and red and orange show fire activity.
+          Tap a colored point or pick a location from the list. Blue shows GNSS reflections, green shows fuel moisture, and red/orange show live NASA FIRMS VIIRS NOAA-20 24h hotspots &amp; CAL FIRE context (auto-refreshed every 15 min).
         </p>
       </div>
 
@@ -174,8 +232,20 @@ export default function GeospatialMap() {
                 onChange={(e) => setLayers({ ...layers, firms: e.target.checked })}
               />
               <span style={{ color: '#dc2626', fontWeight: 700 }}>●</span>
-              <span>NASA FIRMS N20 ({firmsFires.length})</span>
+              <span>
+                NASA FIRMS N20 ({firmsFires.length.toLocaleString()})
+              </span>
             </label>
+            {firmsUs.length > firmsCa.length && (
+              <label className="d-inline-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={layers.usWideFirms}
+                  onChange={(e) => setLayers({ ...layers, usWideFirms: e.target.checked, firms: true })}
+                />
+                <span>All U.S. &amp; Border 24h ({firmsUs.length.toLocaleString()})</span>
+              </label>
+            )}
             <label className="d-inline-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
               <input
                 type="checkbox"
@@ -208,7 +278,7 @@ export default function GeospatialMap() {
                 <label htmlFor="pick-station">Inspect a location</label>
                 <select className="form-select my-2" id="pick-station" value={keyOf(selected)} onChange={e=>select(points.find(p=>keyOf(p)===e.target.value)!,true)}>
                   {(Object.keys(colors) as Layer[]).map(layer=>layers[layer] && <optgroup label={titles[layer]} key={layer}>
-                    {points.filter(p=>p.layer===layer).map(p=><option key={keyOf(p)} value={keyOf(p)}>{p.name}</option>)}
+                    {points.filter(p=>p.layer===layer).slice(0, 250).map(p=><option key={keyOf(p)} value={keyOf(p)}>{p.name}</option>)}
                   </optgroup>)}
                 </select>
                 <PointDetails point={selected}/>
@@ -219,6 +289,7 @@ export default function GeospatialMap() {
               <MapContainer
                 center={[34.75, -119.6]}
                 zoom={8}
+                preferCanvas
                 scrollWheelZoom
                 style={{ height: '100%', width: '100%' }}
               >
