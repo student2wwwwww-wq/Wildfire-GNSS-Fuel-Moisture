@@ -311,7 +311,7 @@ export default function Analysis() {
       )}
 
       {submitted && submitted !== current && (
-        <div role="status" className="alert alert-info mb-0">筛选条件已修改，请点击 Evaluate 重新计算。</div>
+        <div role="status" className="alert alert-info mb-0">Filters changed. Click Evaluate to update the results.</div>
       )}
       {submitted === current && error && <div className="alert alert-danger py-2 small mb-0">{error}</div>}
 

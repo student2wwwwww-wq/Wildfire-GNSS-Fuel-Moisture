@@ -53,7 +53,7 @@ export default function Hardware() {
         <div className="sci-card-header">
           <div className="d-flex align-items-center gap-2">
             <Radio size={18} color="#b45309" />
-            <h3 className="h6 fw-bold mb-0">UM980 双接收机透射法采集流水线（GNSS Transmissometry）</h3>
+            <h3 className="h6 fw-bold mb-0">Dual UM980 receivers for GNSS transmissometry</h3>
           </div>
           <span className="badge text-bg-light border mono">
             Registered devices: {devices.length} · Live GNSS-T pairs: {counts.gnssT} · Fixed GNSS-IR arcs: {counts.gnssIr}

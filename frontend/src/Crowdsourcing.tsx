@@ -422,7 +422,7 @@ export default function Crowdsourcing() {
 
           {simResult && JSON.stringify(lastSim) !== JSON.stringify(simParams) && (
             <p role="status" className="alert alert-warning py-2">
-              下方图表仍为上次模拟结果。{simLoading ? '正在重新模拟…' : '点击 Run Crowdsourcing Simulation 应用新参数。'}
+              The charts show the previous simulation. {simLoading ? 'Running again…' : 'Click Run Crowdsourcing Simulation to apply your changes.'}
             </p>
           )}
           {simResult && (
@@ -641,7 +641,7 @@ export default function Crowdsourcing() {
 
           {demoResult && JSON.stringify(lastDemo) !== JSON.stringify(demoParams) && (
             <p role="status" className="alert alert-warning py-2">
-              下方图表仍为上次训练结果。{demoLoading ? '正在重新训练…' : '点击 Re-run 5/10/20m MLP 应用新参数。'}
+              The charts show the previous training run. {demoLoading ? 'Retraining…' : 'Click Re-run 5/10/20m MLP to apply your changes.'}
             </p>
           )}
           {demoResult && (

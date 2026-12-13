@@ -1,28 +1,28 @@
-# Hackathon 演示与长期科研验收
+# Hackathon demo and long-term research acceptance criteria
 
-本地验收基线为 2026-12-12 的数据库快照。下列数量仅用于该快照回归。软件测试、公开历史数据复算、现场验证分别记录。
+The regression counts below apply to the local database snapshot from 2026-12-12. Record software tests, historical data replication and field validation separately.
 
-| 优先级 | 交付范围 | 当前证据 | 长期验收条件 |
+| Priority | Scope | Current evidence | Long-term acceptance criteria |
 |---|---|---|---|
-| P0 | 24 小时 MVP | 地图、历史相关分析、合成众包实验可交互。UM980 展示计划接入 | 现场采集、设备标定、持续运行与独立验证单独验收 |
-| P0 | 车辆能力 | app/vehicle.py 根据已提供的接口和字段分级。PVT_ONLY 禁止提交卫星观测 | 留存车型、年份、接口文档、原始样例及静止状态证据。未知接口保持 UNSUPPORTED |
-| P0 | 原始记录 | app/archive.py 按 SHA-256 归档并复核。批次关联处理记录 | 用真实双接收机文件验证断网补传、重复提交、解析失败保留、UTC 偏差和逐字节回放 |
-| P0 | 信号处理 | app/transmission.py 计算参考减测试再扣除两项校正。app/reflectometry.py 单独检查静止条件和反射几何 | 双机开阔天空与空框架标定，另用固定站独立弧段验证反射结果 |
-| P1 | LFMC 配对 | app/research.py 空间筛选，app/analysis.py 逐日匹配。见下表 | 独立站点和年份留出验证，报告时间自相关、季节和空间代表性的影响 |
-| P1 | 更新频率 | scripts/scheduler.py 可轮询火情源，默认间隔 60 分钟。当前 Compose 仅定义 db 和 api 服务 | 分源记录观测、发布、最近成功同步时间及失败状态。验证调度重启恢复。历史档案按版本更新 |
-| P1 | 结论追溯 | 匹配记录含双方 ID，导入触发的版本与交互查询分开 | 保存每次引用结果的筛选参数、匹配 ID、源文件哈希、解析与计算版本、时间和结果摘要。独立回放后比对 |
+| P0 | 24-hour MVP | Interactive map, historical correlations and synthetic fleet simulations. UM980 integration is planned. | Verify field collection, calibration, continuous operation and independent validation separately. |
+| P0 | Vehicle capabilities | `app/vehicle.py` classifies documented interfaces and fields. PVT_ONLY rejects satellite observations. | Record model, year, interface documentation, raw samples and evidence of stationary operation. Keep unknown interfaces UNSUPPORTED. |
+| P0 | Raw records | `app/archive.py` archives and verifies SHA-256 digests. Batches link to processing runs. | Use real dual-receiver captures to check offline recovery, duplicate handling, retention after parser errors, UTC offsets and byte-for-byte replay. |
+| P0 | Signal processing | `app/transmission.py` subtracts the test signal and both corrections from the reference. `app/reflectometry.py` independently checks stationarity and reflection geometry. | Calibrate both receivers under open sky and with an empty frame. Verify reflections on independent fixed-station arcs. |
+| P1 | LFMC matching | `app/research.py` screens locations and `app/analysis.py` matches days. | Hold out independent sites and years. Report temporal autocorrelation, seasonality and spatial representativeness. |
+| P1 | Update cadence | `scripts/scheduler.py` can poll fire sources every 60 minutes by default. Compose defines only db and api. | Track observation, publication, last successful sync and failures per source. Test scheduler restart recovery and update historical archives by version. |
+| P1 | Traceability | Matches carry both record IDs. Import-triggered versions and interactive queries are separate. | Retain filters, matched IDs, file hashes, parser and processing versions, timestamps and summaries for each cited result. Verify by independent replay. |
 
-## 历史相关性回归
+## Historical correlation regression check
 
-选择 PBO H2O 的 pbo_h2o:ctdm 和 Dryad 活体 chamise，时间容差固定为 ±24 小时。逐次改变距离和未知元数据许可，手动修改条件后点击 Evaluate。
+Select PBO H2O station `pbo_h2o:ctdm` and Dryad living `chamise`. Keep the time tolerance at ±24 hours. Change distance and unknown metadata settings separately, then click **Evaluate** after each change.
 
-| 距离 | 允许未知元数据 | 匹配日 | 页面预期 |
+| Radius | Allow unknown metadata | Matched days | Expected result |
 |---|---|---:|---|
-| 1 km | 否 | 0 | 默认严格模式，无系数、无图 |
-| 1 km | 是 | 0 | 距离仍不满足 |
-| 2 km | 否 | 0 | 元数据仍不满足 |
-| 2 km | 是 | 245 | 探索模式，245 个散点与两条时间序列 |
+| 1 km | No | 0 | Strict default, no coefficients or charts |
+| 1 km | Yes | 0 | Distance criterion fails |
+| 2 km | No | 0 | Metadata criterion fails |
+| 2 km | Yes | 245 | Exploratory mode, 245 scatter points and two time series |
 
-最近配对距离约 1.87 km。探索结果为 Pearson r = 0.664，Spearman ρ = 0.618，按日历月中心化后 r = 0.351。最后匹配日为 2017-09-21。不得用此结果声称当前 LFMC、现场标定精度或火灾预测能力。
+The closest pair is about 1.87 km apart. The exploratory comparison gives Pearson r = 0.664, Spearman ρ = 0.618 and calendar-month-centered r = 0.351. The last matched day is 2017-09-21. These historical results cannot establish current LFMC, field calibration accuracy or wildfire prediction performance.
 
-交互 GET /api/v1/analysis/nmri-lfmc 即时计算。不能从 /api/v1/analysis/versions 的存在推断每次探索查询均已存档。复核时从 matches 的 indicator_ids 与 sample_ids 回查对应测量表，再以 batch 和 run 查找导入批次及处理版本。
+`GET /api/v1/analysis/nmri-lfmc` computes results on demand. The versions endpoint does not guarantee archival of every exploratory query. For an audit, trace `indicator_ids` and `sample_ids` in `matches` to the measurement tables, then use `batch` and `run` to locate the ingestion batch and processing version.

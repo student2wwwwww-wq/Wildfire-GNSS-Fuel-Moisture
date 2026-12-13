@@ -178,33 +178,33 @@ export default function Dashboard() {
           <div style={{ maxWidth: 820 }}>
             <div className="d-flex align-items-center gap-2 mb-2 flex-wrap">
               <Radio size={18} color="#b45309" />
-              <span className="fw-bold">UM980 双接收机采集（计划接入 · Planned Hardware Integration）</span>
+              <span className="fw-bold">Dual UM980 receivers · Planned hardware integration</span>
               <ModeBadge mode="planned" />
               <span className="badge text-bg-light border mono">
                 API status: {um980Status} · live pairs: {counts.gnssTPairs}
               </span>
             </div>
             <p className="mb-2 small text-dark">
-              计划通过 Raspberry Pi 4B 采集参考端（开阔天空）和测试端（植被冠层下）的两台 Unicore UM980 GPS L1 C/A（1.57542 GHz，~15 s）观测，按同一卫星 PRN、星座、频点及 UTC 容差配对，并结合开阔天空偏差 <code>b0</code> 与空框架几何校正 <code>b_frame(az, el)</code> 计算校正信号衰减 <code>A_corrected = A_raw - b0 - b_frame</code>。
+              A Raspberry Pi 4B will log GPS L1 C/A observations (1.57542 GHz) about every 15 seconds from two Unicore UM980 receivers, one under open sky and one beneath the canopy. The pipeline pairs observations by satellite PRN, constellation, frequency and UTC tolerance. It subtracts the open-sky offset <code>b0</code> and empty-frame correction <code>b_frame(az, el)</code> to calculate attenuation in dB: <code>A_corrected = A_raw - b0 - b_frame</code>.
             </p>
             <div className="small text-muted d-flex flex-wrap gap-3">
               <span className="d-inline-flex align-items-center gap-1">
                 <CheckCircle2 size={14} color="#059669" />
-                后端批量导入、同星配对与衰减计算已通过 62/62 合成测试（PostGIS &amp; SQLite）
+                All 62 backend tests passed on PostGIS and SQLite, including synthetic tests for batch ingestion, satellite matching and attenuation.
               </span>
               <span className="d-inline-flex align-items-center gap-1">
                 <AlertTriangle size={14} color="#d97706" />
-                真实接收机日志与现场校准数据尚未取得，硬件联调与现场验证待完成
+                Field validation awaits receiver logs, hardware integration and on-site calibration.
               </span>
             </div>
           </div>
           <div className="d-flex flex-column gap-2">
             <Link to="/crowdsourcing" className="btn btn-sm btn-dark d-inline-flex align-items-center gap-1">
-              <span>进入众包演示实验台</span>
+              <span>Open the crowdsourcing lab</span>
               <ArrowRight size={14} />
             </Link>
             <Link to="/hardware" className="btn btn-sm btn-outline-dark">
-              查看 UM980 与车载架构
+              Explore UM980 and vehicle architecture
             </Link>
           </div>
         </div>
