@@ -1,5 +1,9 @@
 # Wildfire Prevention After the Headlines
 
+**[Play the live demo](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/)** · [Explore the evidence](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/analysis) · [About the project](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/project)
+
+The public demo runs in your browser without a login. It includes the parking simulation and a snapshot of historical research results. The full field map, interactive database queries and FastAPI services run locally using the setup below.
+
 > **After the headlines.**
 
 When active-wildfire media coverage fades, the underlying fuel-moisture monitoring gap remains unresolved. In Southern California chaparral ecosystems, oven-dry Live Fuel Moisture Content (LFMC) sampling is accurate but labor-intensive, destructive, and sparse in space and time. The **GNSS Wildfire Intelligence Platform** investigates whether passive L-band GNSS microwave observations—paired ground-based GNSS Transmissometry (GNSS-T), fixed-site GNSS Interferometric Reflectometry (GNSS-IR / NMRI), and future opt-in automotive crowdsourcing—can help monitor vegetation water conditions continuously between headline wildfire events.
