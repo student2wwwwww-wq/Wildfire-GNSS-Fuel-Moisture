@@ -2,13 +2,15 @@
 // Integrates simulation clock, pointer drag-and-drop, keyboard controls,
 // WebAudio feedback, IndexedDB persistence, and all three game modes.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
+  BookOpen,
   Globe2,
   Pause,
   Play,
   RotateCcw,
+  Sparkles,
   Trash2,
   Undo2,
   Volume2,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react'
 import type {
   DropValidation,
+  DynamicEvent,
   GameState,
   MapLayerId,
   ParkingDurationMin,
@@ -23,6 +26,14 @@ import type {
   ScenarioId,
   SimulationSpeed,
 } from '../models/types.ts'
+import { fetchLiveFireContext, type LiveFireContext } from '../../liveContext.ts'
+import { projectLiveHotspotsToRegion } from '../engine/firmsProjection.ts'
+import {
+  DEMO_TRACKS,
+  executeDemoStepAction,
+  type DemoStepSpec,
+  type DemoTrackId,
+} from '../engine/demoFlow.ts'
 import {
   clearFleet,
   createCustomUsRegionState,
@@ -47,7 +58,9 @@ import {
   type PlayerProgress,
 } from '../storage/progressStore.ts'
 import { VehicleTopDownSprite } from '../rendering/VehicleRenderer.tsx'
-import { FleetPanel } from './FleetPanel.tsx'
+import { CampaignBriefingModal } from './CampaignBriefingModal.tsx'
+import { DemoDirectorBar } from './DemoDirectorBar.tsx'
+import { FleetPanel, type RailTabId } from './FleetPanel.tsx'
 import { GameMap } from './GameMap.tsx'
 import { MissionResultsModal } from './MissionResultsModal.tsx'
 import { UsRegionSelectorModal } from './UsRegionSelectorModal.tsx'
@@ -73,13 +86,28 @@ export default function FirewatchGame() {
     createGameState('level_1_santa_barbara'),
   )
   const [activeLayer, setActiveLayer] = useState<MapLayerId>('coverage')
+  const [railTab, setRailTab] = useState<RailTabId>('fleet')
   const [fieldDispatchMode, setFieldDispatchMode] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(true)
   const [showImpact, setShowImpact] = useState(true)
   const [showResultsModal, setShowResultsModal] = useState(false)
   const [showUsMapModal, setShowUsMapModal] = useState(false)
+  const [showBriefingModal, setShowBriefingModal] = useState(false)
+  const [showLiveFirmsOverlay, setShowLiveFirmsOverlay] = useState(false)
+  const [activeEventAlert, setActiveEventAlert] = useState<DynamicEvent | null>(null)
+  const [liveContext, setLiveContext] = useState<LiveFireContext | null>(null)
   const [muted, setMuted] = useState(() => soundFx.isMuted())
   const [progress, setProgress] = useState<PlayerProgress>({ achievements: [], scenarios: {} })
+
+  // Interactive Guided Judge Demo Director state
+  const [showDemoBar, setShowDemoBar] = useState(false)
+  const [demoTrackId, setDemoTrackId] = useState<DemoTrackId>('hackathon_pitch')
+  const [demoEnabledStepIds, setDemoEnabledStepIds] = useState<string[]>(() =>
+    DEMO_TRACKS[0].steps.map((s) => s.id),
+  )
+  const [demoStepIdx, setDemoStepIdx] = useState(0)
+  const [demoAutoPlay, setDemoAutoPlay] = useState(false)
+  const [demoActionSummary, setDemoActionSummary] = useState<string | null>(null)
 
   // Drag-and-drop pointer state (works for both desktop mouse and iPhone touch)
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -98,6 +126,7 @@ export default function FirewatchGame() {
   const prevPhaseRef = useRef(state.phase)
   const prevSessionsLenRef = useRef(state.sessionsHistory.length)
   const prevEventsCountRef = useRef(0)
+  const executedDemoKeyRef = useRef<string | null>(null)
 
   // Load persisted IndexedDB / localStorage progress on mount
   useEffect(() => {
@@ -118,6 +147,32 @@ export default function FirewatchGame() {
       active = false
     }
   }, [])
+
+  // Load live keyless NASA FIRMS VIIRS 24h & CAL FIRE context (gracefully offline-safe)
+  useEffect(() => {
+    let active = true
+    fetchLiveFireContext(false).then((ctx) => {
+      if (active && ctx) setLiveContext(ctx)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Project live NASA FIRMS hotspots onto the active playable region coordinates
+  const liveFireSummary = useMemo(() => {
+    if (!liveContext) {
+      return projectLiveHotspotsToRegion(state.region, [], [], null, false)
+    }
+    const firmsList = liveContext.firmsUs.length > 0 ? liveContext.firmsUs : liveContext.firmsCa
+    return projectLiveHotspotsToRegion(
+      state.region,
+      firmsList,
+      liveContext.calfire,
+      liveContext.fetchedAt,
+      liveContext.isLive,
+    )
+  }, [state.region, liveContext])
 
   // Simulation loop driven by requestAnimationFrame (throttled state commit at ~20 fps for ultra-smooth low-battery mobile performance)
   useEffect(() => {
@@ -151,9 +206,10 @@ export default function FirewatchGame() {
       setShowImpact(true)
       soundFx.play('complete')
     }
-    const triggeredEvents = state.dynamicEvents.filter((e) => e.triggered).length
-    if (triggeredEvents > prevEventsCountRef.current) {
-      prevEventsCountRef.current = triggeredEvents
+    const triggeredList = state.dynamicEvents.filter((e) => e.triggered)
+    if (triggeredList.length > prevEventsCountRef.current) {
+      prevEventsCountRef.current = triggeredList.length
+      setActiveEventAlert(triggeredList[triggeredList.length - 1] ?? null)
       soundFx.play('alert')
     }
     if (state.phase !== 'active' && prevPhaseRef.current === 'active') {
@@ -250,7 +306,7 @@ export default function FirewatchGame() {
   }, [dragState, clientToWorld])
 
   const switchScenario = useCallback(
-    (scenarioId: ScenarioId, sandboxOverrides?: Partial<SandboxConfig>) => {
+    (scenarioId: ScenarioId, sandboxOverrides?: Partial<SandboxConfig>, keepBriefingOpen = false) => {
       soundFx.play('click')
       const next = createGameState(scenarioId, sandboxOverrides, progress.achievements)
       prevPhaseRef.current = 'active'
@@ -260,6 +316,8 @@ export default function FirewatchGame() {
       setFieldDispatchMode(false)
       setShowResultsModal(false)
       setShowUsMapModal(false)
+      if (!keepBriefingOpen) setShowBriefingModal(false)
+      setActiveEventAlert(null)
       setShowOnboarding(true)
       setShowImpact(true)
     },
@@ -274,13 +332,29 @@ export default function FirewatchGame() {
       prevSessionsLenRef.current = 0
       prevEventsCountRef.current = 0
       setState(next)
+      // Automatically surface live NASA FIRMS context overlay if hotspots fall inside this U.S. viewport
+      if (liveContext) {
+        const firmsList = liveContext.firmsUs.length > 0 ? liveContext.firmsUs : liveContext.firmsCa
+        const summary = projectLiveHotspotsToRegion(
+          next.region,
+          firmsList,
+          liveContext.calfire,
+          liveContext.fetchedAt,
+          liveContext.isLive,
+        )
+        if (summary.inRegionHotspots.length > 0) {
+          setShowLiveFirmsOverlay(true)
+        }
+      }
       setFieldDispatchMode(false)
       setShowResultsModal(false)
       setShowUsMapModal(false)
+      setShowBriefingModal(false)
+      setActiveEventAlert(null)
       setShowOnboarding(true)
       setShowImpact(true)
     },
-    [progress.achievements],
+    [progress.achievements, liveContext],
   )
 
   const handleRestart = useCallback(() => {
@@ -393,7 +467,110 @@ export default function FirewatchGame() {
     setShowResultsModal(true)
   }, [])
 
-  // Keyboard shortcuts (Space pause, Z undo, F field team mode)
+  // Guided Judge Demo handlers (executes real SimulationEngine actions)
+  const handleSelectDemoTrack = useCallback((nextTrackId: DemoTrackId) => {
+    soundFx.play('click')
+    const track = DEMO_TRACKS.find((t) => t.id === nextTrackId) ?? DEMO_TRACKS[0]
+    executedDemoKeyRef.current = null
+    setDemoTrackId(nextTrackId)
+    setDemoEnabledStepIds(track.steps.map((s) => s.id))
+    setDemoStepIdx(0)
+    setDemoAutoPlay(false)
+    setDemoActionSummary(null)
+    setShowResultsModal(false)
+    setShowUsMapModal(false)
+  }, [])
+
+  const handleToggleDemoStepEnabled = useCallback(
+    (stepId: string) => {
+      setDemoEnabledStepIds((prev) => {
+        const nextIds = prev.includes(stepId)
+          ? prev.length <= 1
+            ? prev
+            : prev.filter((id) => id !== stepId)
+          : [...prev, stepId]
+        setDemoStepIdx((cur) => Math.max(0, Math.min(nextIds.length - 1, cur)))
+        return nextIds
+      })
+      executedDemoKeyRef.current = null
+    },
+    [],
+  )
+
+  const handleRunDemoStepAction = useCallback(
+    (step: DemoStepSpec, trackKey?: DemoTrackId) => {
+      soundFx.play('deploy')
+      const prevScenarioId = stateRef.current.scenario.id
+      const outcome = executeDemoStepAction(stateRef.current, step.actionId, progress.achievements)
+      const triggeredEvents = outcome.state.dynamicEvents.filter((e) => e.triggered)
+      prevPhaseRef.current = outcome.state.phase
+      prevSessionsLenRef.current = outcome.state.sessionsHistory.length
+      prevEventsCountRef.current = triggeredEvents.length
+      executedDemoKeyRef.current = `${trackKey ?? demoTrackId}:${step.id}`
+      setState(outcome.state)
+      if (outcome.state.scenario.id !== prevScenarioId || triggeredEvents.length === 0) {
+        setActiveEventAlert(triggeredEvents[triggeredEvents.length - 1] ?? null)
+      }
+      setActiveLayer(step.recommendedLayer)
+      if (step.recommendedTab) setRailTab(step.recommendedTab)
+      if (step.recommendedLayer === 'fire_context') setShowLiveFirmsOverlay(true)
+      setShowResultsModal(Boolean(outcome.openResultsModal))
+      setShowUsMapModal(Boolean(outcome.openUsMapModal))
+      setDemoActionSummary(outcome.summary)
+    },
+    [progress.achievements, demoTrackId],
+  )
+
+  const handleJumpDemoStep = useCallback(
+    (nextIdx: number) => {
+      soundFx.play('click')
+      const track = DEMO_TRACKS.find((t) => t.id === demoTrackId) ?? DEMO_TRACKS[0]
+      const activeSteps = track.steps.filter((s) => demoEnabledStepIds.includes(s.id))
+      const safeSteps = activeSteps.length > 0 ? activeSteps : track.steps
+      const clamped = Math.max(0, Math.min(safeSteps.length - 1, nextIdx))
+      setDemoAutoPlay(false)
+      setDemoStepIdx(clamped)
+      setShowResultsModal(false)
+      setShowUsMapModal(false)
+      const step = safeSteps[clamped]
+      if (step) {
+        setActiveLayer(step.recommendedLayer)
+        if (step.recommendedTab) setRailTab(step.recommendedTab)
+        if (step.recommendedLayer === 'fire_context') setShowLiveFirmsOverlay(true)
+      }
+    },
+    [demoTrackId, demoEnabledStepIds],
+  )
+
+  // Auto-Play timer for Guided Judge Demo:
+  // Executes the CURRENT step immediately on arrival (if not already run) so narration & map
+  // stay 100% synchronized, holds for 4.5s for inspection, then advances cleanly to the next step.
+  useEffect(() => {
+    if (!showDemoBar || !demoAutoPlay) return
+    const track = DEMO_TRACKS.find((t) => t.id === demoTrackId) ?? DEMO_TRACKS[0]
+    const activeSteps = track.steps.filter((s) => demoEnabledStepIds.includes(s.id))
+    const safeSteps = activeSteps.length > 0 ? activeSteps : track.steps
+    const safeIdx = Math.max(0, Math.min(safeSteps.length - 1, demoStepIdx))
+    const curStep = safeSteps[safeIdx]
+    if (!curStep) return
+
+    const stepKey = `${demoTrackId}:${curStep.id}`
+    if (executedDemoKeyRef.current !== stepKey) {
+      handleRunDemoStepAction(curStep, demoTrackId)
+    }
+
+    const timer = window.setTimeout(() => {
+      if (safeIdx < safeSteps.length - 1) {
+        setDemoStepIdx(safeIdx + 1)
+      } else {
+        setDemoAutoPlay(false)
+      }
+    }, 4500)
+
+    return () => window.clearTimeout(timer)
+  }, [showDemoBar, demoAutoPlay, demoTrackId, demoEnabledStepIds, demoStepIdx, handleRunDemoStepAction])
+
+  // Keyboard shortcuts (Space pause, Z undo, F field team mode, Escape close modals)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -414,6 +591,10 @@ export default function FirewatchGame() {
         if (stateRef.current.fieldTeamsRemaining > 0 && stateRef.current.phase === 'active') {
           setFieldDispatchMode((v) => !v)
         }
+      } else if (e.key === 'Escape') {
+        setShowBriefingModal(false)
+        setShowResultsModal(false)
+        setShowUsMapModal(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -556,6 +737,35 @@ export default function FirewatchGame() {
 
           <button
             type="button"
+            className="fw-icon-btn"
+            onClick={() => {
+              soundFx.play('click')
+              setShowBriefingModal(true)
+            }}
+            title="Open 5-Chapter Field Operations Dossier & Mission Briefing"
+          >
+            <BookOpen size={13} />
+            <span>Briefing</span>
+          </button>
+
+          <button
+            type="button"
+            className={`fw-icon-btn ${showDemoBar ? 'demo-active' : ''}`}
+            onClick={() => {
+              soundFx.play('click')
+              setShowDemoBar((v) => {
+                if (v) setDemoAutoPlay(false)
+                return !v
+              })
+            }}
+            title="Open customizable interactive Judge Demo walkthrough"
+          >
+            <Sparkles size={13} />
+            <span>Judge Demo</span>
+          </button>
+
+          <button
+            type="button"
             className="fw-icon-btn accent"
             onClick={handleOpenComparison}
             title="Compare your network against Fixed Stations Only and Random Deployment"
@@ -580,7 +790,39 @@ export default function FirewatchGame() {
         </div>
       </header>
 
-      {/* Main Split Workspace: Interactive Santa Barbara Map + Command Rail */}
+      {/* Interactive Guided Judge Demo Director Bar (Non-Blocking) */}
+      {showDemoBar && (
+        <DemoDirectorBar
+          trackId={demoTrackId}
+          enabledStepIds={demoEnabledStepIds}
+          activeStepIndex={demoStepIdx}
+          autoPlay={demoAutoPlay}
+          lastActionSummary={demoActionSummary}
+          onSelectTrack={handleSelectDemoTrack}
+          onToggleStepEnabled={handleToggleDemoStepEnabled}
+          onJumpToStep={handleJumpDemoStep}
+          onRunStepAction={handleRunDemoStepAction}
+          onToggleAutoPlay={() => {
+            soundFx.play('click')
+            // Keep side effects out of the state updater (updaters may run twice in StrictMode)
+            if (!demoAutoPlay) {
+              const track = DEMO_TRACKS.find((t) => t.id === demoTrackId) ?? DEMO_TRACKS[0]
+              const activeCount = track.steps.filter((s) => demoEnabledStepIds.includes(s.id)).length || track.steps.length
+              if (demoStepIdx >= activeCount - 1) {
+                executedDemoKeyRef.current = null
+                setDemoStepIdx(0)
+              }
+            }
+            setDemoAutoPlay(!demoAutoPlay)
+          }}
+          onClose={() => {
+            setDemoAutoPlay(false)
+            setShowDemoBar(false)
+          }}
+        />
+      )}
+
+      {/* Main Split Workspace: Interactive Topographic Map + Command Rail */}
       <div className="fw-workspace">
         <GameMap
           state={state}
@@ -589,6 +831,18 @@ export default function FirewatchGame() {
             soundFx.play('click')
             setActiveLayer(l)
           }}
+          liveFireSummary={liveFireSummary}
+          showLiveFirmsOverlay={showLiveFirmsOverlay}
+          onToggleLiveFirmsOverlay={() => {
+            soundFx.play('click')
+            setShowLiveFirmsOverlay((v) => !v)
+          }}
+          onOpenBriefing={() => {
+            soundFx.play('click')
+            setShowBriefingModal(true)
+          }}
+          activeEventAlert={activeEventAlert}
+          onDismissEventAlert={() => setActiveEventAlert(null)}
           fieldDispatchMode={fieldDispatchMode}
           onToggleFieldMode={() => {
             soundFx.play('click')
@@ -617,6 +871,13 @@ export default function FirewatchGame() {
 
         <FleetPanel
           state={state}
+          activeTab={railTab}
+          onChangeTab={setRailTab}
+          liveFireSummary={liveFireSummary}
+          onOpenBriefing={() => {
+            soundFx.play('click')
+            setShowBriefingModal(true)
+          }}
           fieldDispatchMode={fieldDispatchMode}
           onToggleFieldMode={() => {
             soundFx.play('click')
@@ -687,6 +948,24 @@ export default function FirewatchGame() {
             setShowResultsModal(false)
             setShowUsMapModal(true)
           }}
+        />
+      )}
+
+      {/* Progressive 5-Chapter Operations Dossier & Mission Briefing Modal */}
+      {showBriefingModal && (
+        <CampaignBriefingModal
+          state={state}
+          progress={progress}
+          liveFireSummary={liveFireSummary}
+          onSelectScenario={(id) => switchScenario(id, undefined, true)}
+          onStartDemoFlow={() => {
+            executedDemoKeyRef.current = null
+            setDemoActionSummary(null)
+            setShowDemoBar(true)
+            setDemoStepIdx(0)
+            setDemoAutoPlay(false)
+          }}
+          onClose={() => setShowBriefingModal(false)}
         />
       )}
 

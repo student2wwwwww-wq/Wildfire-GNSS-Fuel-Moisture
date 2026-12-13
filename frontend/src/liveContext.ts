@@ -86,7 +86,14 @@ async function loadFromNetwork(forceRefresh: boolean): Promise<LiveFireContext |
 
 export function fetchLiveFireContext(forceRefresh = false): Promise<LiveFireContext | null> {
   if (forceRefresh || !cachedPromise) {
-    cachedPromise = loadFromNetwork(forceRefresh)
+    const promise = loadFromNetwork(forceRefresh).then((res) => {
+      // Never lock in a failed/offline null result so coming back online recovers cleanly
+      if (!res && cachedPromise === promise) {
+        cachedPromise = null
+      }
+      return res
+    })
+    cachedPromise = promise
   }
   return cachedPromise
 }

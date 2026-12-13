@@ -1,39 +1,22 @@
 // Dynamic 2.5D topographic SVG renderer driven by GeneratedRegionMetadata.
-// Renders distinct U.S. landforms (Coastal Chaparral, Alpine Conifer Basin,
-// Rocky Front Range, Volcanic River Gorge, Arid Sky Islands, Appalachian Ridges).
+// Renders smooth Marching-Squares elevation contour isolines, directional NW
+// hillshade relief, index elevation callouts, road water-crossing bridges,
+// and distinct U.S. landforms across all campaign and custom U.S. regions.
 
 import { memo, useMemo } from 'react'
 import type { GeneratedRegionMetadata, RoadEdge, RoadNode } from '../models/types.ts'
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../scenarios/santaBarbaraMap.ts'
+import {
+  buildHillshadePatches,
+  buildTopographicContours,
+  detectRoadBridges,
+} from '../engine/TerrainContours.ts'
 
 interface TerrainRendererProps {
   region: GeneratedRegionMetadata
   nodes: RoadNode[]
   edges: RoadEdge[]
   showGridTicks?: boolean
-}
-
-function buildDynamicContourRects(region: GeneratedRegionMetadata) {
-  const { elevationField, landCoverField, fieldCols, fieldRows, elevationRangeM } = region
-  const [minE, maxE] = elevationRangeM
-  const span = Math.max(150, maxE - minE)
-  const cw = WORLD_WIDTH / fieldCols
-  const ch = WORLD_HEIGHT / fieldRows
-  const bands: Array<{ x: number; y: number; w: number; h: number; tier: number }> = []
-
-  for (let r = 0; r < fieldRows; r++) {
-    for (let c = 0; c < fieldCols; c++) {
-      const idx = r * fieldCols + c
-      const cover = landCoverField[idx]
-      if (cover === 'ocean' || cover === 'water_reservoir') continue
-      const norm = (elevationField[idx] - minE) / span
-      const tier = norm > 0.78 ? 4 : norm > 0.58 ? 3 : norm > 0.38 ? 2 : norm > 0.2 ? 1 : 0
-      if (tier > 0) {
-        bands.push({ x: c * cw, y: r * ch, w: cw + 1, h: ch + 1, tier })
-      }
-    }
-  }
-  return bands
 }
 
 export const TerrainRenderer = memo(function TerrainRenderer({
@@ -44,9 +27,13 @@ export const TerrainRenderer = memo(function TerrainRenderer({
 }: TerrainRendererProps) {
   const { theme } = region
   const nodesById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes])
-  const contourCells = useMemo(() => buildDynamicContourRects(region), [region])
+  const contourLevels = useMemo(() => buildTopographicContours(region, 6), [region])
+  const hillshadePatches = useMemo(() => buildHillshadePatches(region), [region])
+  const bridges = useMemo(() => detectRoadBridges(region, nodes, edges), [region, nodes, edges])
+
   const gradId = `fw-land-${region.seed}`
   const waterGradId = `fw-water-${region.seed}`
+  const hillBlurId = `fw-hillblur-${region.seed}`
 
   return (
     <g className="terrain-base-layer" aria-hidden="true">
@@ -66,8 +53,11 @@ export const TerrainRenderer = memo(function TerrainRenderer({
           <stop offset="0%" stopColor={theme.waterMain} />
           <stop offset="100%" stopColor={theme.waterDeep} />
         </linearGradient>
+        <filter id={hillBlurId} x="-5%" y="-5%" width="110%" height="110%">
+          <feGaussianBlur stdDeviation="7" />
+        </filter>
         <pattern id="fw-topo-grid" width="41.6667" height="42.6667" patternUnits="userSpaceOnUse">
-          <path d="M 41.6667 0 L 0 0 0 42.6667" fill="none" stroke="#142B2B" strokeOpacity="0.065" strokeWidth="0.7" />
+          <path d="M 41.6667 0 L 0 0 0 42.6667" fill="none" stroke="#142B2B" strokeOpacity="0.055" strokeWidth="0.65" />
         </pattern>
         <g id={`fw-pine-${region.seed}`}>
           <ellipse cx="2" cy="2" rx="6" ry="2.6" fill="#142B2B" opacity="0.18" />
@@ -88,75 +78,143 @@ export const TerrainRenderer = memo(function TerrainRenderer({
         </g>
       </defs>
 
-      {/* Base regional land gradient */}
+      {/* 1. Base regional land gradient */}
       <rect width={WORLD_WIDTH} height={WORLD_HEIGHT} fill={`url(#${gradId})`} />
 
-      {/* Dynamic topographic elevation relief bands */}
-      <g>
-        {contourCells.map((b, i) => (
+      {/* 2. Directional NW Hillshade Relief (smooth blurred slopes — no blocky tiles) */}
+      <g filter={`url(#${hillBlurId})`} opacity="0.85">
+        {hillshadePatches.map((p, idx) => (
           <rect
-            key={i}
-            x={b.x}
-            y={b.y}
-            width={b.w}
-            height={b.h}
-            rx={b.tier >= 3 ? 6 : 4}
-            fill={theme.contourFill}
-            fillOpacity={0.07 + b.tier * 0.068}
-            stroke={b.tier >= 2 ? theme.contourStroke : 'none'}
-            strokeOpacity={0.14 + b.tier * 0.04}
-            strokeWidth={0.75}
-          />
-        ))}
-      </g>
-
-      {/* Regional rivers & canyon drainages */}
-      <g opacity="0.62">
-        {region.riverPaths.map((d, idx) => (
-          <path
             key={idx}
-            d={d}
-            fill="none"
-            stroke={theme.waterMain}
-            strokeWidth={region.landform === 'appalachian_piedmont' ? 11 : 4.2}
-            strokeLinecap="round"
+            x={p.x}
+            y={p.y}
+            width={p.w}
+            height={p.h}
+            rx="6"
+            fill={p.kind === 'lit' ? '#FFFDF5' : '#142B2B'}
+            fillOpacity={p.kind === 'lit' ? p.opacity * 1.15 : p.opacity}
           />
         ))}
       </g>
 
-      {/* Major water bodies (Pacific coast, Alpine lake, Columbia Gorge, reservoirs) */}
+      {/* 3. Smooth Marching-Squares Topographic Contour Isolines + Index Elevation Labels */}
+      <g className="topo-contours">
+        {contourLevels.map((lv) => (
+          <g key={lv.elevationM}>
+            {lv.pathD && (
+              <path
+                d={lv.pathD}
+                fill="none"
+                stroke={theme.contourStroke}
+                strokeWidth={lv.isIndex ? 1.45 : 0.8}
+                strokeOpacity={lv.isIndex ? 0.42 : 0.24}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+            {lv.isIndex && lv.labelPoint && (
+              <g transform={`translate(${lv.labelPoint.x} ${lv.labelPoint.y})`}>
+                <rect
+                  x="-17"
+                  y="-6"
+                  width="34"
+                  height="11.5"
+                  rx="3"
+                  fill={theme.landMid}
+                  fillOpacity="0.86"
+                />
+                <text
+                  y="2.6"
+                  textAnchor="middle"
+                  fill={theme.contourStroke}
+                  fontSize="7.5"
+                  fontWeight="750"
+                  fontFamily="ui-monospace, monospace"
+                  opacity="0.85"
+                >
+                  {lv.elevationM}m
+                </text>
+              </g>
+            )}
+          </g>
+        ))}
+      </g>
+
+      {/* 4. Regional rivers & canyon drainages */}
+      <g opacity="0.68">
+        {region.riverPaths.map((d, idx) => (
+          <g key={idx}>
+            <path
+              d={d}
+              fill="none"
+              stroke={theme.waterDeep}
+              strokeWidth={region.landform === 'appalachian_piedmont' ? 13 : 5.6}
+              strokeOpacity="0.28"
+              strokeLinecap="round"
+            />
+            <path
+              d={d}
+              fill="none"
+              stroke={theme.waterMain}
+              strokeWidth={region.landform === 'appalachian_piedmont' ? 10 : 3.8}
+              strokeLinecap="round"
+            />
+          </g>
+        ))}
+      </g>
+
+      {/* 5. Major water bodies with shoreline bathymetry rim */}
       {region.waterPolygons.map((d, idx) => (
         <g key={idx}>
           <path
             d={d}
             fill={`url(#${waterGradId})`}
             stroke="#F6F3EB"
-            strokeOpacity="0.68"
-            strokeWidth="3.2"
+            strokeOpacity="0.72"
+            strokeWidth="3.4"
           />
           <path
             d={d}
             fill="none"
             stroke={theme.waterDeep}
-            strokeOpacity="0.55"
+            strokeOpacity="0.52"
             strokeWidth="1.4"
+          />
+          <path
+            d={d}
+            fill="none"
+            stroke="#E6F5FC"
+            strokeOpacity="0.28"
+            strokeWidth="7"
+            strokeDasharray="12 10"
           />
         </g>
       ))}
 
-      {/* 2.5D Mountain Peaks */}
+      {/* 6. 2.5D Mountain Peaks with summit elevation tags */}
       {region.peakMarkers.map((p, idx) => (
-        <use
-          key={idx}
-          href={`#fw-peak-${region.seed}`}
-          transform={`translate(${p.x} ${p.y}) scale(${p.scale})`}
-        />
+        <g key={idx} transform={`translate(${p.x} ${p.y})`}>
+          <use href={`#fw-peak-${region.seed}`} transform={`scale(${p.scale})`} />
+          {idx < 3 && (
+            <text
+              y="10"
+              textAnchor="middle"
+              fill={theme.labelColor}
+              fontSize="7.5"
+              fontWeight="750"
+              fontFamily="ui-monospace, monospace"
+              opacity="0.72"
+            >
+              ▲ {p.elevationM}m
+            </text>
+          )}
+        </g>
       ))}
 
-      {/* Subtle 1.5 km grid */}
+      {/* 7. Subtle 1.5 km grid */}
       {showGridTicks && <rect width={WORLD_WIDTH} height={WORLD_HEIGHT} fill="url(#fw-topo-grid)" />}
 
-      {/* Biome vegetation scatter */}
+      {/* 8. Biome vegetation scatter */}
       <g opacity="0.86">
         {region.floraClusters.map((f, i) => (
           <use
@@ -167,7 +225,7 @@ export const TerrainRenderer = memo(function TerrainRenderer({
         ))}
       </g>
 
-      {/* Local neighborhood building blocks (matches restricted placement zones) */}
+      {/* 9. Local neighborhood building blocks (matches restricted placement zones) */}
       {region.buildingBlocks.map((blk, bi) => (
         <g key={bi} opacity="0.74">
           {Array.from({ length: 8 }, (_, idx) => {
@@ -183,7 +241,7 @@ export const TerrainRenderer = memo(function TerrainRenderer({
         </g>
       ))}
 
-      {/* Connected Procedural Road Network */}
+      {/* 10. Connected Procedural Road Network */}
       <g className="road-network">
         {edges.map((e) => {
           const a = nodesById.get(e.from)
@@ -231,9 +289,18 @@ export const TerrainRenderer = memo(function TerrainRenderer({
             </g>
           )
         })}
+
+        {/* Bridge abutment markings where roads cross water bodies */}
+        {bridges.map((br) => (
+          <g key={br.id} transform={`translate(${br.x} ${br.y}) rotate(${br.angleDeg})`}>
+            <rect x="-10" y="-6.5" width="20" height="13" rx="2" fill="none" stroke="#475569" strokeWidth="1.6" />
+            <line x1="-10" y1="-6.5" x2="10" y2="-6.5" stroke="#1E293B" strokeWidth="2.2" />
+            <line x1="-10" y1="6.5" x2="10" y2="6.5" stroke="#1E293B" strokeWidth="2.2" />
+          </g>
+        ))}
       </g>
 
-      {/* Regional Cartographic Labels */}
+      {/* 11. Regional Cartographic Labels */}
       <g
         fontFamily="Inter, system-ui, sans-serif"
         fontWeight="700"

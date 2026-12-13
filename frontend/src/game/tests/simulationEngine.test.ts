@@ -20,7 +20,22 @@ import {
   undoLastAction,
 } from '../engine/SimulationEngine.ts'
 import { expectedEpochsForDuration } from '../engine/ObservationEngine.ts'
+import {
+  buildHillshadePatches,
+  buildTopographicContours,
+  computeRegionScaleBar,
+  detectRoadBridges,
+  geoToRegionWorld,
+  haversineKm,
+} from '../engine/TerrainContours.ts'
+import {
+  clusterLiveFirmsHotspots,
+  projectLiveHotspotsToRegion,
+} from '../engine/firmsProjection.ts'
+import { DEMO_TRACKS, executeDemoStepAction } from '../engine/demoFlow.ts'
+import { classifyUsCoordinate, regionWorldToGeo } from '../engine/RegionGenerator.ts'
 import { CAMPAIGN_LEVELS } from '../scenarios/presets.ts'
+import type { FireRecord } from '../../types.ts'
 
 function pickNodes(state: ReturnType<typeof createGameState>, roughAllowed: boolean, count = 4) {
   return state.nodes
@@ -307,4 +322,284 @@ test('level 1 can be won cleanly, mission failure triggers on timeout, and repea
   for (let i = 0; i < 55; i++) sb = tickSimulation(sb, 0.25)
   const secondP = previewDeployment(sb, sbSuv.id, spot.x, spot.y, 5)
   assert.ok(secondP.estimatedNewCells < firstP.estimatedNewCells)
+})
+
+test('all 5 campaign levels, custom US region, and sandbox include progressive narrative dossiers', () => {
+  for (const lvl of CAMPAIGN_LEVELS) {
+    assert.ok(lvl.narrative, `${lvl.id} should define a narrative dossier`)
+    assert.ok(lvl.narrative!.chapterLabel.includes(`Chapter ${lvl.levelNumber}`), `${lvl.id} chapter label mismatch`)
+    assert.ok(lvl.narrative!.headlineGap.length > 30)
+    assert.ok(lvl.narrative!.operationalOrder.length > 30)
+    assert.ok(lvl.narrative!.debriefWin.length > 30)
+    assert.ok(lvl.narrative!.debriefLoss.length > 30)
+  }
+  const custom = createCustomUsRegionState(38.9, -120.1)
+  assert.ok(custom.scenario.narrative?.chapterLabel)
+  const sandbox = createGameState('sandbox_custom')
+  assert.ok(sandbox.scenario.narrative?.chapterLabel)
+})
+
+test('topographic contour engine generates smooth isolines, hillshade, and exact geo-world roundtrip across all landforms', () => {
+  for (const lvl of CAMPAIGN_LEVELS) {
+    const state = createGameState(lvl.id)
+    const contours = buildTopographicContours(state.region, 6)
+    assert.ok(contours.length >= 3, `${lvl.id} should produce at least 3 elevation contour levels`)
+    const totalSegs = contours.reduce((acc, c) => acc + c.segmentCount, 0)
+    assert.ok(totalSegs > 40, `${lvl.id} should generate smooth marching-squares segments (got ${totalSegs})`)
+    for (const c of contours) {
+      assert.ok(c.elevationM >= state.region.elevationRangeM[0])
+      assert.ok(c.elevationM <= state.region.elevationRangeM[1])
+      assert.ok(c.pathD.length === 0 || c.pathD.startsWith('M'))
+    }
+
+    const shade = buildHillshadePatches(state.region)
+    assert.ok(shade.length > 15, `${lvl.id} should emit NW hillshade relief patches`)
+    for (const p of shade) {
+      assert.ok(p.opacity > 0 && p.opacity <= 0.3)
+    }
+
+    // Bridge detection runs cleanly without throwing
+    const bridges = detectRoadBridges(state.region, state.nodes, state.edges)
+    assert.ok(Array.isArray(bridges))
+
+    // Geo <-> World inverse projection accuracy
+    const midGeo = regionWorldToGeo(state.region, 500, 320)
+    const roundTrip = geoToRegionWorld(state.region, midGeo.lat, midGeo.lon)
+    assert.ok(Math.abs(roundTrip.x - 500) <= 1.2)
+    assert.ok(Math.abs(roundTrip.y - 320) <= 1.2)
+  }
+
+  // Known Haversine sanity check (~111 km per 1 degree latitude)
+  const dist1Deg = haversineKm(34.0, -119.5, 35.0, -119.5)
+  assert.ok(dist1Deg > 110 && dist1Deg < 112.5)
+})
+
+test('live NASA FIRMS regional projection and spatial clustering handle live records, out-of-bounds, and offline empty arrays', () => {
+  const sb = createGameState('level_1_santa_barbara')
+
+  // Offline / empty case
+  const offline = projectLiveHotspotsToRegion(sb.region, [], [], null, false)
+  assert.equal(offline.isLive, false)
+  assert.equal(offline.inRegionHotspots.length, 0)
+  assert.equal(offline.nearestHotspot, null)
+  assert.deepEqual(clusterLiveFirmsHotspots([], 6), [])
+
+  // Mixed in-viewport + nearby + distant + invalid records
+  const sampleRecords: FireRecord[] = [
+    {
+      id: 'f_in_1',
+      source: 'firms_us',
+      site_id: 'firms_us:34.480_-119.820',
+      lat: sb.region.centerLat + 0.01,
+      lon: sb.region.centerLon - 0.02,
+      time: '2026-12-13T02:10:00Z',
+      updated: '2026-12-13T02:10:00Z',
+      event_id: 'e1',
+      mode: 'context',
+      quality: true,
+      metadata: { frp: 18.4, bright_ti4: 338.2, confidence: 'n', daynight: 'D' },
+    },
+    {
+      id: 'f_near_ca',
+      source: 'firms_us',
+      site_id: 'firms_us:34.950_-119.300',
+      lat: 34.95,
+      lon: -119.3,
+      time: '2026-12-13T02:05:00Z',
+      updated: '2026-12-13T02:05:00Z',
+      event_id: 'e2',
+      mode: 'context',
+      quality: true,
+      metadata: { frp: 42.0, confidence: 'h' },
+    },
+    {
+      id: 'f_far_co',
+      source: 'firms_us',
+      site_id: 'firms_us:40.010_-105.400',
+      lat: 40.01,
+      lon: -105.4,
+      time: '2026-12-13T01:55:00Z',
+      updated: '2026-12-13T01:55:00Z',
+      event_id: 'e3',
+      mode: 'context',
+      quality: true,
+      metadata: { frp: 65.5 },
+    },
+    {
+      id: 'f_invalid_nan',
+      source: 'firms_us',
+      site_id: 'bad',
+      lat: Number.NaN,
+      lon: -120,
+      time: '2026-12-13T01:00:00Z',
+      updated: '2026-12-13T01:00:00Z',
+      event_id: 'e4',
+      mode: 'context',
+      quality: true,
+      metadata: {},
+    },
+  ]
+
+  const proj = projectLiveHotspotsToRegion(sb.region, sampleRecords, [], '2026-12-13T02:15:00Z', true)
+  assert.equal(proj.isLive, true)
+  assert.equal(proj.inRegionFirmsCount, 1)
+  assert.equal(proj.inRegionHotspots.length, 1)
+  assert.equal(proj.nearby100KmCount, 2)
+  assert.ok(proj.nearestHotspot && proj.nearestHotspot.distanceKm < 5)
+  assert.ok(proj.inRegionHotspots[0].x >= 14 && proj.inRegionHotspots[0].x <= 986)
+  assert.ok(proj.inRegionHotspots[0].y >= 14 && proj.inRegionHotspots[0].y <= 626)
+
+  const clusters = clusterLiveFirmsHotspots(sampleRecords, 4)
+  assert.ok(clusters.length >= 2, 'should separate California and Colorado hotspot clusters')
+  assert.ok(clusters.some((c) => c.stateCode === 'CO'))
+})
+
+test('metricsHistory tracks network convergence over time and restores cleanly on undo', () => {
+  let state = createGameState('level_1_santa_barbara')
+  assert.equal(state.metricsHistory.length, 1)
+  assert.equal(state.metricsHistory[0].simMinute, 0)
+
+  state = setSimulationSpeed(state, 180)
+  const suv = state.vehicles.find((v) => v.spec.archetype === 'boreal_suv')!
+  const target = pickNodes(state, true, 1)[0]
+  state = deployVehicle(state, suv.id, target.id, 10).state
+
+  for (let i = 0; i < 65; i++) {
+    state = tickSimulation(state, 0.25)
+  }
+  assert.ok(state.metricsHistory.length > 3, 'should accumulate multiple convergence points')
+  const latest = state.metricsHistory[state.metricsHistory.length - 1]
+  assert.ok(latest.coveragePct > state.metricsHistory[0].coveragePct)
+  assert.ok(latest.meanUncertainty < state.metricsHistory[0].meanUncertainty)
+
+  // Undo restores metricsHistory snapshot cleanly
+  state = undoLastAction(state)
+  assert.equal(state.metricsHistory.length, 1)
+})
+
+test('interactive guided judge demo executes real engine actions across all tracks without fabricating telemetry', () => {
+  assert.equal(DEMO_TRACKS.length, 3)
+
+  // Walk through entire 90s Hackathon Pitch track
+  let state = createGameState('level_1_santa_barbara')
+  const pitch = DEMO_TRACKS.find((t) => t.id === 'hackathon_pitch')!
+  for (const step of pitch.steps) {
+    const out = executeDemoStepAction(state, step.actionId)
+    state = out.state
+    assert.ok(out.summary.length > 10)
+    if (step.actionId === 'deploy_specialty_fleet') {
+      const activeVehs = state.vehicles.filter((v) => v.status === 'traveling' || v.status === 'sampling').length
+      assert.ok(activeVehs >= 3)
+    }
+    if (step.actionId === 'advance_epochs_live') {
+      assert.ok(state.metrics.validEpochsTotal > 0)
+    }
+    if (step.actionId === 'show_firms_and_outage') {
+      assert.equal(state.scenario.id, 'level_3_front_range')
+      assert.equal(state.stations.find((s) => s.id === 'st_synez')!.online, false)
+    }
+    if (step.actionId === 'open_strategy_benchmark') {
+      assert.equal(out.openResultsModal, true)
+      assert.ok(state.baselineComparison)
+      assert.equal(state.baselineComparison!.rows.length, 3)
+    }
+  }
+
+  // Verify Science & Physics track capability gating test -> Step 2 actually collects fresh epochs
+  const gatingOut = executeDemoStepAction(createGameState('level_1_santa_barbara'), 'demonstrate_capability_gating')
+  assert.ok(gatingOut.state.metrics.validEpochsTotal > 0)
+  const pvtVeh = gatingOut.state.vehicles.find((v) => v.spec.capability === 'PVT_ONLY')!
+  assert.equal(pvtVeh.totalValidEpochs, 0)
+
+  const step2Out = executeDemoStepAction(gatingOut.state, 'advance_epochs_live')
+  assert.ok(
+    step2Out.state.metrics.validEpochsTotal - gatingOut.state.metrics.validEpochsTotal >= 20,
+    `science track step 2 should collect fresh calibrated epochs (delta=${step2Out.state.metrics.validEpochsTotal - gatingOut.state.metrics.validEpochsTotal})`,
+  )
+})
+
+test('classifyUsCoordinate accurately classifies Great Basin, Gulf Coast, Midwest, and Mountain West states without fallthrough bugs', () => {
+  const cases: Array<[number, number, string, string]> = [
+    [39.5, -117.0, 'NV', 'sky_island_desert'],
+    [36.5, -116.8, 'NV', 'sky_island_desert'],
+    [29.97, -90.88, 'LA', 'appalachian_piedmont'],
+    [30.1, -93.21, 'LA', 'appalachian_piedmont'],
+    [31.29, -87.83, 'AL', 'appalachian_piedmont'],
+    [32.5, -83.5, 'GA', 'appalachian_piedmont'],
+    [31.58, -103.56, 'TX', 'sky_island_desert'],
+    [29.73, -95.07, 'TX', 'appalachian_piedmont'],
+    [33.06, -93.17, 'AR', 'appalachian_piedmont'],
+    [35.5, -97.5, 'OK', 'appalachian_piedmont'],
+    [39.3, -111.7, 'UT', 'rocky_front_range'],
+    [44.0, -114.5, 'ID', 'rocky_front_range'],
+    [41.67, -87.43, 'IN', 'appalachian_piedmont'],
+    [39.84, -74.62, 'NJ', 'appalachian_piedmont'],
+    [41.68, -122.0, 'CA', 'alpine_conifer_basin'],
+  ]
+  for (const [lat, lon, expectedState, expectedLandform] of cases) {
+    const info = classifyUsCoordinate(lat, lon)
+    assert.equal(info.stateCode, expectedState, `(${lat}, ${lon}) expected ${expectedState}, got ${info.stateCode}`)
+    assert.equal(info.landform, expectedLandform, `(${lat}, ${lon}) expected ${expectedLandform}, got ${info.landform}`)
+  }
+})
+
+test('projectLiveHotspotsToRegion filters finalized CAL FIRE records, preserves active CAL FIRE and peak-FRP FIRMS above 80 cap, and computes latitude-accurate scale bars', () => {
+  const sb = createGameState('level_1_santa_barbara')
+  const gorge = createGameState('level_4_columbia_gorge')
+
+  const sbScale = computeRegionScaleBar(sb.region, 1)
+  const gorgeScale = computeRegionScaleBar(gorge.region, 1)
+  assert.ok(sbScale.regionWidthKm > 44 && sbScale.regionWidthKm < 51)
+  assert.ok(gorgeScale.regionWidthKm > 38 && gorgeScale.regionWidthKm < 43)
+  assert.ok(sbScale.regionWidthKm > gorgeScale.regionWidthKm, 'higher latitude should have narrower longitudinal km span')
+
+  const firms85: FireRecord[] = Array.from({ length: 85 }, (_, i) => ({
+    id: `f_${i}`,
+    source: 'firms_us',
+    site_id: `firms_us:${i}`,
+    lat: sb.region.centerLat + ((i % 9) - 4) * 0.01,
+    lon: sb.region.centerLon + (Math.floor(i / 9) - 4) * 0.02,
+    time: '2026-12-13T02:00:00Z',
+    updated: '2026-12-13T02:00:00Z',
+    event_id: `e_${i}`,
+    mode: 'context',
+    quality: true,
+    metadata: { frp: i === 84 ? 142.5 : 4.2 },
+  }))
+  const calfireMixed: FireRecord[] = [
+    {
+      id: 'cf_final_old',
+      source: 'calfire',
+      site_id: 'cf_old',
+      lat: sb.region.centerLat,
+      lon: sb.region.centerLon,
+      time: '2026-08-01T00:00:00Z',
+      updated: '2026-08-05T00:00:00Z',
+      event_id: 'cfe_old',
+      mode: 'context',
+      quality: true,
+      metadata: { name: 'Old Contained Fire', final: true },
+    },
+    {
+      id: 'cf_active_1',
+      source: 'calfire',
+      site_id: 'cf_act',
+      lat: sb.region.centerLat + 0.005,
+      lon: sb.region.centerLon - 0.005,
+      time: '2026-12-13T01:30:00Z',
+      updated: '2026-12-13T02:00:00Z',
+      event_id: 'cfe_act',
+      mode: 'context',
+      quality: true,
+      metadata: { name: 'Active Ridge Incident', final: false },
+    },
+  ]
+
+  const proj = projectLiveHotspotsToRegion(sb.region, firms85, calfireMixed, '2026-12-13T02:05:00Z', true)
+  assert.equal(proj.inRegionFirmsCount, 85, 'must report true in-region FIRMS count, not capped at 80')
+  assert.equal(proj.inRegionCalfireCount, 1, 'must count active CAL FIRE and exclude finalized season incidents')
+  assert.equal(proj.inRegionHotspots.length, 80, 'SVG marker render list stays capped at 80')
+  assert.ok(proj.inRegionHotspots.some((h) => h.id === 'cf_active_1'), 'active CAL FIRE incident must not be dropped')
+  assert.ok(!proj.inRegionHotspots.some((h) => h.id === 'cf_final_old'), 'finalized CAL FIRE incident must be excluded')
+  assert.ok(proj.inRegionHotspots.some((h) => h.frp === 142.5), 'peak-FRP FIRMS hotspot must be prioritized above low-FRP points')
 })

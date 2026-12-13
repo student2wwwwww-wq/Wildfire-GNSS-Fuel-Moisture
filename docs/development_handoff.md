@@ -8,6 +8,15 @@
   - 5 curated U.S. Landform Campaign Levels (`Lv 1·CA Santa Barbara`, `Lv 2·CA Sierra Nevada Tahoe Basin`, `Lv 3·CO Front Range Canyons`, `Lv 4·OR Columbia River Gorge`, `Lv 5·AZ Mogollon Sky Islands`) + interactive click-anywhere U.S. Map & Random Region generator modal (`UsRegionSelectorModal.tsx`).
   - Distinct vehicle data-support specialties integrated directly into GNSS epoch & coverage math: Aurora Sedan (`Coverage & Freshness`), Boreal SUV (`Moisture Precision` 1.45× SNR), Canyon Pickup (`Canyon Sat-Lock` 10° mask & 65% multipath reduction), Drift EV (`Uncertainty Scout` +38% Δσ/epoch at lowest cost), Evergreen Van (`PVT_ONLY`), Foothill Compact (`UNSUPPORTED`).
 
+## Phase 4 — Game Depth & Scientific Visualization
+- Progressive 5-act Field Operations Dossier (`CampaignBriefingModal.tsx`, `ScenarioNarrative` in `presets.ts`) for all 5 campaign levels, custom U.S. regions and Sandbox.
+- Topographic cartography engine (`engine/TerrainContours.ts`): marching-squares contour isolines with index contours and labels, NW hillshade, road water-crossing bridges, exact geo ↔ world projection, haversine distance and compass bearing; latitude-accurate scale bar.
+- Live wildfire context projection (`engine/firmsProjection.ts`): NASA FIRMS VIIRS 24h and active (non-finalized) CAL FIRE records projected onto the active region, nearest-hotspot distance/bearing, 100 km counts, and clustered live thermal corridors on the U.S. selector. Contextual only — never alters synthetic moisture truth or implies ignition/spread predictions.
+- Telemetry charts (`TelemetryCharts.tsx`): GNSS polar skyplot with elevation mask and QC pass/reject epochs, per-epoch `A_raw` vs `A_corrected` series, and coverage % / mean σ trajectory (`metricsHistory`, restored on undo).
+- Guided Judge Demo (`engine/demoFlow.ts`, `DemoDirectorBar.tsx`): 3 tracks (90s pitch, science deep dive, U.S. landforms) with customizable steps and synchronized Auto-Play, executing real `SimulationEngine` actions.
+- Fixes: Auto-Play narration/action sync, finalized CAL FIRE records no longer inflate live 24h counts, peak-FRP FIRMS and active CAL FIRE preserved above the 80-marker cap, Gulf Coast / Great Basin state classification, offline `null` live-context results are no longer cached.
+- Tests: 16/16 game engine (`node --test frontend/src/game/tests/simulationEngine.test.ts`), 62/62 backend, `oxlint` 0/0, `build` and `build:judges` pass (main bundle ~515 kB triggers Vite's 500 kB advisory only).
+
 ## Current Milestone
 - **Phase A–F Completed**:
   - `85a2f40` — Modular simulation engine (`frontend/src/game/models/`, `engine/`, `scenarios/`), deterministic seeded Santa Barbara chaparral geography, 15-second GNSS attenuation epoch physics (`A_raw`, `b0`, `b_frame`, `A_corrected`), capability gating (`RAW_OBSERVABLES`, `PVT_ONLY`, `UNSUPPORTED`), Gaussian-covariance uncertainty interpolation, road routing, virtual field verification, transparent 7-dimension scoring, 3-strategy reproducible baseline benchmark, and 8 unit tests.
@@ -36,6 +45,6 @@
 - Standard iOS Safari / CoreLocation APIs do not expose automotive raw GNSS observables; mobile/iOS builds operate strictly as a simulation and research visualization platform.
 
 ## Next Actions
-1. Confirm polished desktop/mobile screenshots from second E2E run and commit polish + doc updates.
-2. Fast-forward merge `phase2/firewatch-parking-network` into `main`, verify secret hygiene, push `main` and publish updated `dist/judges` to `gh-pages`.
-3. Run live post-deployment verification against `https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/`.
+1. Exercise touch drag-and-drop, the FIRMS popover and the Judge Demo bar on a physical iOS Safari / Android Chrome device.
+2. Optionally code-split the game bundle with dynamic `import()` to clear the 500 kB Vite advisory.
+3. Deepen core gameplay mechanics (cross-level progression, fuel drying over time, satellite-geometry observation windows, multi-objective scoring trade-offs).

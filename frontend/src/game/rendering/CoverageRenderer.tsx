@@ -6,6 +6,7 @@ import type {
   EnvironmentCell,
   FieldInspectionRecord,
   FixedStation,
+  LiveHotspotProjection,
   MapLayerId,
   WildfireContextZone,
 } from '../models/types.ts'
@@ -32,6 +33,10 @@ interface CoverageRendererProps {
   stations: FixedStation[]
   fireZones: WildfireContextZone[]
   inspections: FieldInspectionRecord[]
+  liveHotspots?: LiveHotspotProjection[]
+  showLiveFirmsOverlay?: boolean
+  selectedHotspotId?: string | null
+  onSelectHotspot?: (hotspot: LiveHotspotProjection) => void
   activeLayer: MapLayerId
   selectedCellIndex: number | null
   fieldDispatchMode: boolean
@@ -43,6 +48,10 @@ export const CoverageRenderer = memo(function CoverageRenderer({
   stations,
   fireZones,
   inspections,
+  liveHotspots = [],
+  showLiveFirmsOverlay = false,
+  selectedHotspotId = null,
+  onSelectHotspot,
   activeLayer,
   selectedCellIndex,
   fieldDispatchMode,
@@ -251,10 +260,65 @@ export const CoverageRenderer = memo(function CoverageRenderer({
               fontWeight="700"
               fill="#7C2D12"
             >
-              {zone.year} Context ({zone.acres.toLocaleString()} ac)
+              {zone.year} Sim. Context ({zone.acres.toLocaleString()} ac)
             </text>
           </g>
         ))}
+
+      {/* Real Live NASA FIRMS VIIRS 24h & CAL FIRE Context Markers (strictly contextual) */}
+      {(activeLayer === 'fire_context' || showLiveFirmsOverlay) &&
+        liveHotspots.length > 0 && (
+          <g
+            className="live-firms-context-layer"
+            data-interactive="true"
+            pointerEvents={fieldDispatchMode ? 'none' : undefined}
+          >
+            {liveHotspots.map((h) => {
+              const isSelected = selectedHotspotId === h.id
+              const frpRadius =
+                h.source === 'calfire'
+                  ? 10
+                  : Math.max(5.5, Math.min(12, 5.5 + Math.sqrt(Math.max(0, h.frp ?? 5)) * 0.7))
+              return (
+                <g
+                  key={h.id}
+                  transform={`translate(${h.x} ${h.y})`}
+                  style={{ cursor: onSelectHotspot ? 'pointer' : 'default' }}
+                  role={onSelectHotspot ? 'button' : undefined}
+                  tabIndex={onSelectHotspot ? 0 : undefined}
+                  aria-label={`Live ${h.source === 'firms' ? 'NASA FIRMS VIIRS' : 'CAL FIRE'} context marker`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onSelectHotspot?.(h)
+                  }}
+                  onKeyDown={(e) => {
+                    if (onSelectHotspot && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault()
+                      onSelectHotspot(h)
+                    }
+                  }}
+                >
+                  <circle
+                    r={frpRadius + 5}
+                    fill={h.source === 'calfire' ? '#D97706' : '#EF4444'}
+                    fillOpacity="0.2"
+                    stroke={h.source === 'calfire' ? '#B45309' : '#DC2626'}
+                    strokeWidth={isSelected ? '2.2' : '1.2'}
+                    className="fw-pulse-ring-slow"
+                  />
+                  <circle
+                    r={frpRadius}
+                    fill={h.source === 'calfire' ? '#F59E0B' : '#DC2626'}
+                    fillOpacity="0.88"
+                    stroke="#FFF7ED"
+                    strokeWidth={isSelected ? '2.4' : '1.5'}
+                  />
+                  <circle r="2.2" fill="#FEF08A" />
+                </g>
+              )
+            })}
+          </g>
+        )}
 
       {/* Fixed Monitoring Stations */}
       {stations.map((st) => (
