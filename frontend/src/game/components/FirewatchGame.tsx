@@ -307,6 +307,14 @@ export default function FirewatchGame() {
       let bestScore = -1
       for (const n of prev.nodes) {
         if (n.kind === 'depot' || n.closed) continue
+        // Avoid double-booking a parking lot that another vehicle is already heading to or sampling
+        const occupiedOrTargeted = prev.vehicles.some(
+          (other) =>
+            other.id !== veh.id &&
+            (other.targetNodeId === n.id ||
+              (other.currentNodeId === n.id && (other.status === 'sampling' || other.status === 'completed'))),
+        )
+        if (occupiedOrTargeted) continue
         const check = previewDeployment(prev, veh.id, n.x, n.y, veh.selectedDuration)
         if (!check.valid || !check.nodeId) continue
         const candidateScore = check.estimatedNewCells * 2 - check.diminishingReturnPct * 0.05
@@ -425,7 +433,9 @@ export default function FirewatchGame() {
             </strong>
           </div>
           <div className="fw-kpi">
-            <span>Uncertainty σ</span>
+            <span>
+              Uncertainty <i style={{ textTransform: 'none', fontStyle: 'normal' }}>σ</i>
+            </span>
             <strong className={state.metrics.meanUncertainty <= state.scenario.objectives.maxMeanUncertainty ? 'good' : ''}>
               {state.metrics.meanUncertainty.toFixed(2)}
             </strong>

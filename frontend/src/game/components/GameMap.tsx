@@ -450,12 +450,11 @@ export function GameMap({
               onClick={onToggleFieldMode}
               disabled={state.fieldTeamsRemaining <= 0 || state.phase !== 'active'}
               title="Toggle Field Verification Team dispatch mode (Shortcut: F)"
+              style={{ whiteSpace: 'nowrap' }}
             >
               <Target size={14} />
               <span>
-                {fieldDispatchMode
-                  ? 'Click map to verify'
-                  : `Field Team (${state.fieldTeamsRemaining})`}
+                {fieldDispatchMode ? 'Tap cell' : `Field (${state.fieldTeamsRemaining})`}
               </span>
             </button>
             <button type="button" className="fw-map-btn" onClick={() => zoomBy(1.22)} title="Zoom in" aria-label="Zoom in">

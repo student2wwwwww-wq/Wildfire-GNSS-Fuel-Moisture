@@ -76,7 +76,9 @@ export function MissionResultsModal({
                 <tr>
                   <th>Strategy</th>
                   <th>Coverage</th>
-                  <th>Mean σ</th>
+                  <th>
+                    Mean <i style={{ textTransform: 'none', fontStyle: 'normal' }}>σ</i>
+                  </th>
                   <th>Field RMSE</th>
                   <th>Verified</th>
                   <th>Score</th>
@@ -113,7 +115,7 @@ export function MissionResultsModal({
         )}
 
         {/* Transparent 7-Dimension Score Breakdown */}
-        <section style={{ marginTop: 18 }}>
+        <section style={{ marginTop: 13 }}>
           <h3 style={{ fontSize: 12.5, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#123B32', marginBottom: 8 }}>
             <Trophy size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} />
             Transparent Score Breakdown
@@ -148,7 +150,7 @@ export function MissionResultsModal({
         </section>
 
         {/* Achievements */}
-        <section style={{ marginTop: 18 }}>
+        <section style={{ marginTop: 13 }}>
           <h3 style={{ fontSize: 12.5, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#123B32', marginBottom: 8 }}>
             <Award size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} />
             Achievements ({state.unlockedAchievements.length} / {ACHIEVEMENTS.length})
@@ -179,7 +181,7 @@ export function MissionResultsModal({
         </section>
 
         {/* Footer Actions */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 20, paddingTop: 14, borderTop: '1px solid #d5ded7' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 14, paddingTop: 12, borderTop: '1px solid #d5ded7' }}>
           <Link to="/analysis" style={{ fontSize: 12.5, fontWeight: 700, color: '#123B32', textDecoration: 'none' }}>
             Explore Real Historical NMRI–LFMC Evidence →
           </Link>

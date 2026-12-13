@@ -1,14 +1,16 @@
-# Wildfire Prevention After the Headlines
+# Wildfire Prevention After the Headlines — Firewatch GNSS
 
-**[Play the live demo](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/)** · [Explore the evidence](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/analysis) · [About the project](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/project)
+> **Every Car Can Help.** *What if every parked car could help prevent the next wildfire?*
 
-The public demo runs without a login. Explore the [field map](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/map), [simulation lab](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/crowdsourcing), [hardware plan](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/hardware) and [network overview](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/overview). Map layers and analysis filters use a historical PostGIS export. Custom simulations run the Python module in a browser worker using Pyodide 0.27.7. Cached presets use native Python. Numerical results can vary by runtime.
+**[Play Firewatch: The Parking Network](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/)** · [Explore the evidence](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/analysis) · [About the project](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/project)
+
+The public edition runs directly in desktop and mobile browsers without a login and installs as an offline-capable **iPhone / mobile PWA** (Safari → Share → Add to Home Screen). Play **Quick Play**, **Strategy Challenge (Drought & Station Outage)**, or **Sandbox** on an original interactive 2.5D Santa Barbara chaparral map with 6 bespoke volunteer vehicles, 15-second GNSS epoch accumulation, 10 scientific layers, virtual field verification teams, and a reproducible 3-way comparison (Fixed Stations vs. Random Fleet vs. Your Directed Network). Explore the [real monitoring map](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/map), [MLP simulation lab](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/crowdsourcing), [hardware plan](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/hardware) and [network overview](https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/#/overview). Map layers and analysis filters use a historical PostGIS export. Custom MLP simulations run the Python module in a browser worker using Pyodide 0.27.7. Cached presets use native Python. Numerical results can vary by runtime.
 
 To rebuild the public edition, start the local API and Vite with the populated public archive. From the repository root run `python -m scripts.export_judges`, then `npm --prefix frontend run build:judges`. Review the generated files under `frontend/dist/judges` before publishing. The public edition omits admin access, private hardware feeds, live ingestion and SSE. Use the local setup below for those services.
 
 > **After the headlines.**
 
-[Build timeline and evidence](docs/build_timeline.md) · [Demo recording guide](docs/demo_script.md)
+[Build timeline and evidence](docs/build_timeline.md) · [Demo recording guide](docs/demo_script.md) · [Mobile PWA & iOS Capacitor guide](docs/ios_build_guide.md) · [Phase 2 development handoff](docs/development_handoff.md)
 
 ### Why does this matter?
 

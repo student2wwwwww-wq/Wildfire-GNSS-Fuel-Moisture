@@ -3,39 +3,38 @@
 ## Active Branch & Baseline
 - **Active Development Branch**: `phase2/firewatch-parking-network`
 - **Starting Commit (Baseline on `main`)**: `257eab0` (`Document verified build timeline, related work and public demo walkthrough`)
+- **Preserved Concurrent Codex Commit**: `71bdb29` (`Separate play and exploration, inspect station data and update comparisons automatically`)
 - **Published Baseline (`origin/gh-pages`)**: `fb7c2ab` (`Publish interactive map, browser simulations, research filters and system views`)
-- **Current Work Owner (Game Engine, Interactive Map, Modes, PWA/iOS)**: Antigravity
-- **Observed Concurrent Workspace Activity (Codex)**:
-  - Observed uncommitted edits on `frontend/src/Layout.tsx`, `frontend/src/Analysis.tsx`, `frontend/src/Map.tsx`, and untracked `frontend/src/stationSummary.json`, `scripts/station_summary.sql`.
-  - To prevent conflicting edits, Antigravity is building all new Phase 2 game architecture inside isolated directories (`frontend/src/game/**`, `frontend/public/icons/**`, `frontend/public/manifest.webmanifest`, `frontend/public/sw.js`, `frontend/capacitor.config.ts`, `docs/ios_build_guide.md`) and will only integrate shell/navigation changes (`App.tsx`, `Layout.tsx`, `index.html`, `vite.judges.ts`) after reviewing the latest disk state and coordinating cleanly.
-  - All Git commits from Antigravity will explicitly stage only Antigravity-owned files (never `git add -A`) to avoid mixing in-flight edits.
+- **Current Work Owner (Phase 2 Game Upgrade, Interactive Map, PWA/iOS & Verification)**: Antigravity
 
 ## Current Milestone
-- **Phase A — Audit and Baseline**: Completed.
-  - Confirmed public GitHub repository (`HTTP 200`) and live GitHub Pages deployment (`HTTP 200`).
-  - Audited live deployment across all 7 routes (`#/`, `#/map`, `#/analysis`, `#/crowdsourcing`, `#/hardware`, `#/overview`, `#/project`) with Headless Chrome CDP: 0 console errors, 0 failed network requests, 0 horizontal overflow; identified current `Mission.tsx` limitations (static 5-spot illustration, single visible car, no pan/zoom/drag-and-drop, no environmental field or uncertainty model, no field team dispatch, no multi-mode gameplay or PWA/offline support).
-- **Next Active Milestone**: **Phase B & C — Modular Simulation Engine, Deterministic Santa Barbara Scenarios, Scientific Fields & Field Inspection** (`frontend/src/game/models/`, `frontend/src/game/engine/`, `frontend/src/game/scenarios/`, `frontend/src/game/tests/`).
+- **Phase A–F Completed**:
+  - `85a2f40` — Modular simulation engine (`frontend/src/game/models/`, `engine/`, `scenarios/`), deterministic seeded Santa Barbara chaparral geography, 15-second GNSS attenuation epoch physics (`A_raw`, `b0`, `b_frame`, `A_corrected`), capability gating (`RAW_OBSERVABLES`, `PVT_ONLY`, `UNSUPPORTED`), Gaussian-covariance uncertainty interpolation, road routing, virtual field verification, transparent 7-dimension scoring, 3-strategy reproducible baseline benchmark, and 8 unit tests.
+  - `e9bfaa1` — Original 2.5D Santa Barbara topographic SVG map (`TerrainRenderer`, `CoverageRenderer`, `VehicleRenderer`), 6 bespoke top-down vehicle sprites, 10 environmental layers with colorblind-accessible legends, pointer drag-and-drop + tap + keyboard deployment, Quick Play / Strategy Challenge (Drought & Outage) / Sandbox modes, WebAudio SFX with mute control, IndexedDB progress persistence, and updated Play / Explore / Research / About navigation.
+  - `1af906c` — Installable offline PWA (`manifest.webmanifest`, `sw.js`, `pwa.ts`), original generated PNG icons (`180`, `192`, `512`, `512-maskable`, `1024`), Capacitor iOS shell configuration (`frontend/capacitor.config.ts`), Xcode `AppIcon.appiconset`, and `docs/ios_build_guide.md`.
+- **Phase G (Active)**: Visual screenshot audit, UX polish fixes (mobile overlay stacking, `Quick Park` anti-double-booking, proper lowercase `σ` notation, compact modal spacing), final regression suite, merge to `main`, GitHub Pages publication, and post-deploy live URL verification.
 
-## Files Being Actively Owned / Edited by Antigravity
-- `docs/development_handoff.md`
-- `frontend/src/game/**` (new modular game engine, models, scenarios, rendering, UI components, audio, persistence, and tests)
-- `frontend/public/manifest.webmanifest`, `frontend/public/sw.js`, `frontend/public/icons/**`
-- `frontend/capacitor.config.ts`, `docs/ios_build_guide.md`
+## Files Owned / Updated in Phase 2
+- `frontend/src/game/**` (complete decoupled game engine, rendering, components, audio, storage, styles, and unit tests)
+- `frontend/src/Mission.tsx`, `frontend/src/Judges.tsx`, `frontend/src/Layout.tsx`, `frontend/src/main.tsx`, `frontend/src/pwa.ts`
+- `frontend/index.html`, `frontend/tsconfig.app.json`, `frontend/vite.judges.ts`, `frontend/capacitor.config.ts`
+- `frontend/public/icon.svg`, `frontend/public/manifest.webmanifest`, `frontend/public/sw.js`, `frontend/public/icons/**`
+- `frontend/ios/App/App/Assets.xcassets/AppIcon.appiconset/**`
+- `docs/development_handoff.md`, `docs/ios_build_guide.md`, `README.md`
 
-## Completed Functionality
-- Phase A live deployment and repository audit completed.
-- Branch `phase2/firewatch-parking-network` created from `257eab0`.
-
-## Test Results
-- Live GitHub Pages CDP audit (`2026-12-12 17:43 PST`): 7/7 routes rendered, 0 runtime exceptions, 0 failed requests.
+## Verified Test Results
+- **Game Engine Unit Tests (`node --test frontend/src/game/tests/simulationEngine.test.ts`)**: 8/8 PASS.
+- **Backend Regression (`ruff check`, `ruff format --check`, `alembic check`, PostGIS `pytest` `TEST_POSTGIS=1`)**: 62/62 PASS, 0 warnings/errors.
+- **Frontend Lint & Builds (`oxlint`, `tsc -b && vite build`, `build:judges`)**: 0 warnings, 0 errors.
+- **Real Browser & Offline PWA Audit (Headless Chrome CDP)**:
+  - All 7 viewports (`1920×1080`, `1440×900`, `1366×768`, `430×932`, `393×852`, `390×844`, `375×667`): 0 horizontal overflow, interactive map & controls verified.
+  - Invalid Pacific Ocean drop rejection, multi-vehicle simultaneous animation, 10-layer switching, Field Team dispatch, Compare vs Random modal, Sandbox controls, all 6 preserved research routes, and real Service Worker offline reload (`navigator.onLine === false`): PASS, 0 console errors, 0 runtime exceptions.
 
 ## Known Limitations
-- Windows host cannot compile, code-sign, or package native iOS `.ipa` binaries via Xcode; Phase F will deliver full mobile web, installable offline PWA, Capacitor configuration, native icon assets, and honest Xcode/TestFlight build documentation.
-- Concurrent changes in `frontend/src/Analysis.tsx` (default `maxDistanceM` / `allowUnknown`) will be verified against `docs/mvp_acceptance.md` (strict 1 km default) during Phase G integration audit.
+- Native iOS Xcode build, signing, and `.ipa` archive generation cannot be executed on Windows; `docs/ios_build_guide.md` documents the macOS/Xcode Capacitor workflow honestly without fabricated binaries.
+- Standard iOS Safari / CoreLocation APIs do not expose automotive raw GNSS observables; mobile/iOS builds operate strictly as a simulation and research visualization platform.
 
 ## Next Actions
-1. Build `frontend/src/game/models/` and `frontend/src/game/engine/` with deterministic seeded environmental fields, 15-second GNSS epoch simulation (`A_raw`, `b0`, `b_frame`, `A_corrected`), capability gating (`RAW_OBSERVABLES` / `PVT_ONLY` / `UNSUPPORTED`), spatial uncertainty interpolation, road routing, field verification, scoring, and reproducible baseline comparison (Fixed Stations vs Random Fleet vs Player Fleet).
-2. Add comprehensive automated engine tests and commit Milestone 1.
-3. Build interactive 2.5D topographic Santa Barbara map, custom vehicle sprites, drag-and-drop + touch/keyboard deployment, 10 map layers, and game modes (Quick Play, Strategy Challenge, Sandbox).
-4. Add PWA manifest, offline Service Worker, icons, and Capacitor iOS scaffolding.
-5. Run full browser verification across all 7 required desktop/mobile viewports and 25 gameplay behaviors before merging and updating GitHub Pages.
+1. Confirm polished desktop/mobile screenshots from second E2E run and commit polish + doc updates.
+2. Fast-forward merge `phase2/firewatch-parking-network` into `main`, verify secret hygiene, push `main` and publish updated `dist/judges` to `gh-pages`.
+3. Run live post-deployment verification against `https://student2wwwwww-wq.github.io/Wildfire-GNSS-Fuel-Moisture/`.
