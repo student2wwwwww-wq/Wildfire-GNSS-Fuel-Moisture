@@ -1,11 +1,12 @@
 # Phase 2 Development Handoff & Multi-Agent Coordination
 
 ## Active Branch & Baseline
-- **Active Development Branch**: `phase2/firewatch-parking-network`
-- **Starting Commit (Baseline on `main`)**: `257eab0` (`Document verified build timeline, related work and public demo walkthrough`)
-- **Preserved Concurrent Codex Commit**: `71bdb29` (`Separate play and exploration, inspect station data and update comparisons automatically`)
-- **Published Baseline (`origin/gh-pages`)**: `fb7c2ab` (`Publish interactive map, browser simulations, research filters and system views`)
-- **Current Work Owner (Phase 2 Game Upgrade, Interactive Map, PWA/iOS & Verification)**: Antigravity
+- **Active Development Branch**: `phase3/us-landforms-and-specialties` (merged into `main`)
+- **Prior Milestones**: Phase 2 (`16acb2d`, `gh-pages` `8eab145`) + Codex public-context scheduled refresh (`f7926a5`)
+- **Phase 3 Upgrade**:
+  - Unified deterministic U.S. procedural terrain generator (`frontend/src/game/engine/RegionGenerator.ts`) converting any U.S. `(lat, lon)` coordinate into a deterministic seed, tectonic relief/water heightfield, biome canopy, water-avoiding MST road graph, fixed stations, and 3 blind-spot dry anomaly pockets.
+  - 5 curated U.S. Landform Campaign Levels (`Lv 1·CA Santa Barbara`, `Lv 2·CA Sierra Nevada Tahoe Basin`, `Lv 3·CO Front Range Canyons`, `Lv 4·OR Columbia River Gorge`, `Lv 5·AZ Mogollon Sky Islands`) + interactive click-anywhere U.S. Map & Random Region generator modal (`UsRegionSelectorModal.tsx`).
+  - Distinct vehicle data-support specialties integrated directly into GNSS epoch & coverage math: Aurora Sedan (`Coverage & Freshness`), Boreal SUV (`Moisture Precision` 1.45× SNR), Canyon Pickup (`Canyon Sat-Lock` 10° mask & 65% multipath reduction), Drift EV (`Uncertainty Scout` +38% Δσ/epoch at lowest cost), Evergreen Van (`PVT_ONLY`), Foothill Compact (`UNSUPPORTED`).
 
 ## Current Milestone
 - **Phase A–F Completed**:

@@ -59,6 +59,18 @@ export interface EpochSimulationParams {
 
 /** Creates an initialized ObservationSession with zero epochs sampled yet. */
 export function createObservationSession(params: EpochSimulationParams): ObservationSession {
+  // Specialty bonus summary for player feedback
+  let specialtyBonusNote: string | undefined
+  if (params.spec.specialty === 'moisture_precision' && params.node.canopyDensity >= 0.4) {
+    specialtyBonusNote = 'Moisture Precision Bonus: 1.45× canopy SNR under dense vegetation.'
+  } else if (params.spec.specialty === 'canyon_satellites' && params.node.horizonClearance <= 0.84) {
+    specialtyBonusNote = 'Canyon Sat-Lock Bonus: 10° elevation tracking & 65% less multipath loss.'
+  } else if (params.spec.specialty === 'freshness_coverage') {
+    specialtyBonusNote = 'Coverage & Freshness Bonus: +18% spatial sweep & 1.55× recency retention.'
+  } else if (params.spec.specialty === 'uncertainty_efficiency') {
+    specialtyBonusNote = 'Uncertainty Scout Bonus: +38% precision gain (Δσ) per valid epoch.'
+  }
+
   return {
     id: params.sessionId,
     vehicleId: params.vehicleId,
@@ -78,6 +90,7 @@ export function createObservationSession(params: EpochSimulationParams): Observa
     meanB0Db: 0.42, // simulated open-sky receiver offset b0 (dB)
     meanBFrameDb: 0,
     meanSatellites: 0,
+    specialtyBonusNote,
     samples: [],
     impact: null,
   }
@@ -154,10 +167,12 @@ export function simulateSingleEpoch(
   // True canopy attenuation (baseline canopy loss + moisture-linked shift)
   const canopyBaseLossDb = 2.6 + params.node.canopyDensity * 3.8
   const trueAttenuationDb = canopyBaseLossDb + params.cell.trueSignalShiftDb
+  const snrGain = Math.max(0.7, params.spec.moistureSnrMultiplier || 1)
   const effNoise =
-    (params.spec.simulatedNoiseDb / Math.max(0.45, params.receiverQualityScale)) *
-    params.noiseScale *
-    (1 + params.node.canopyDensity * 0.45)
+    ((params.spec.simulatedNoiseDb / Math.max(0.45, params.receiverQualityScale)) *
+      params.noiseScale *
+      (1 + params.node.canopyDensity * 0.45)) /
+    snrGain
   const measurementNoise = rng.gaussian(0, effNoise * 0.35)
 
   // Observed test receiver C/N0 includes b0 hardware offset and b_frame geometry bias
@@ -166,17 +181,19 @@ export function simulateSingleEpoch(
   const exactARaw = Number((cnoRef - cnoTest).toFixed(3))
   const aCorrectedDb = Number((exactARaw - b0Db - bFrameDb).toFixed(3))
 
-  // Quality-control screening gates
+  // Quality-control screening gates (honoring vehicle canyon/elevation specialty)
   const refDist = nearestOnlineStationDistance(params.node, params.stations)
+  const elevMask = params.spec.minElevationMaskDeg || 15
+  const mpResist = params.spec.canyonMultipathResistance ?? 1
   let rejectReason: QcRejectReason | undefined
 
-  if (elevationDeg < 15) {
+  if (elevationDeg < elevMask) {
     rejectReason = 'LOW_ELEVATION_GEOMETRY'
   } else if (refDist > 760 || rng.next() > clamp(params.spec.simulatedAvailability * params.receiverQualityScale, 0.45, 0.99)) {
     rejectReason = 'NO_REFERENCE_MATCH'
-  } else if (Math.abs(measurementNoise) > effNoise * 0.92) {
+  } else if (Math.abs(measurementNoise) > effNoise * 0.95) {
     rejectReason = 'SIGNAL_NOISE_OUTLIER'
-  } else if (params.node.canopyDensity > 0.55 && rng.next() < 0.08 * params.noiseScale) {
+  } else if (params.node.canopyDensity > 0.48 && rng.next() < 0.14 * mpResist * params.noiseScale) {
     rejectReason = 'MULTIPATH_OCCLUSION'
   }
 

@@ -14,13 +14,36 @@ export type ParkingDurationMin = 5 | 10 | 20
 
 export type SimulationSpeed = 0 | 1 | 5 | 30 | 60 | 180
 
-export type GameMode = 'quick_play' | 'strategy_challenge' | 'sandbox'
+export type GameMode = 'campaign' | 'us_explorer' | 'sandbox'
+
+export type LandformArchetype =
+  | 'coastal_chaparral'
+  | 'alpine_conifer_basin'
+  | 'rocky_front_range'
+  | 'river_gorge_cascades'
+  | 'sky_island_desert'
+  | 'appalachian_piedmont'
+
+export type VehicleSpecialtyId =
+  | 'freshness_coverage'
+  | 'moisture_precision'
+  | 'canyon_satellites'
+  | 'uncertainty_efficiency'
+  | 'route_logistics'
+  | 'locked_oem'
 
 export type ScenarioId =
+  | 'level_1_santa_barbara'
+  | 'level_2_sierra_tahoe'
+  | 'level_3_front_range'
+  | 'level_4_columbia_gorge'
+  | 'level_5_sky_islands'
+  | 'custom_us_region'
+  | 'sandbox_custom'
+  // Legacy aliases preserved for backward compatibility
   | 'quick_play_santa_barbara'
   | 'challenge_drought_shift'
   | 'challenge_station_outage'
-  | 'sandbox_custom'
 
 export type MapLayerId =
   | 'terrain'
@@ -77,6 +100,22 @@ export interface VehicleSpec {
   bodyColor: string
   accentColor: string
   capability: CapabilityClass
+  // Distinct scientific data-support specialty (simulation assumption)
+  specialty: VehicleSpecialtyId
+  specialtyLabel: string
+  specialtyBonusSummary: string
+  dataAffinities: {
+    coverage: number // 0..100
+    moisture: number // 0..100
+    satellites: number // 0..100
+    uncertainty: number // 0..100
+  }
+  coverageReachMultiplier: number
+  freshnessHalfLifeMultiplier: number
+  moistureSnrMultiplier: number
+  canyonMultipathResistance: number // 0..1 (lower = fewer multipath/elevation rejections)
+  minElevationMaskDeg: number
+  uncertaintyGainMultiplier: number
   // Explicitly simulation assumptions (never claimed as real OEM capabilities)
   simulatedReceiverQuality: number // 0..1
   simulatedNoiseDb: number // 1-sigma epoch noise in dB
@@ -182,6 +221,7 @@ export interface ObservationSession {
   meanB0Db: number
   meanBFrameDb: number
   meanSatellites: number
+  specialtyBonusNote?: string
   samples: EpochSample[]
   // Measured network impact of this session (computed, never hardcoded)
   impact: SessionImpact | null
@@ -375,12 +415,70 @@ export interface MissionObjectives {
   minVehicleDeployments: number
 }
 
+export interface RegionTheme {
+  landTop: string
+  landMid: string
+  landLow: string
+  contourFill: string
+  contourStroke: string
+  peakLight: string
+  peakDark: string
+  peakSnow: string
+  waterMain: string
+  waterDeep: string
+  treePrimary: string
+  treeShadow: string
+  shrubPrimary: string
+  labelColor: string
+}
+
+export interface RegionContourBand {
+  elevationM: number
+  paths: string[]
+}
+
+export interface GeneratedRegionMetadata {
+  name: string
+  stateCode: string
+  landform: LandformArchetype
+  landformLabel: string
+  centerLat: number
+  centerLon: number
+  minLat: number
+  maxLat: number
+  minLon: number
+  maxLon: number
+  seed: number
+  algorithmSummary: string
+  elevationRangeM: [number, number]
+  climateNote: string
+  theme: RegionTheme
+  waterPolygons: string[]
+  riverPaths: string[]
+  peakMarkers: Array<{ x: number; y: number; scale: number; elevationM: number }>
+  floraClusters: Array<{ x: number; y: number; kind: 'pine' | 'chaparral'; scale: number }>
+  buildingBlocks: Array<{ x1: number; y1: number; x2: number; y2: number }>
+  regionLabels: Array<{ x: number; y: number; text: string; light?: boolean }>
+  waterLabel?: { x: number; y: number; text: string }
+  elevationField: number[] // coarse 40x26 elevation lookup for fast rendering & validation
+  landCoverField: LandCoverType[] // 40x26 lookup
+  fieldCols: number
+  fieldRows: number
+}
+
 export interface ScenarioConfig {
   id: ScenarioId
+  levelNumber?: number // 1..5 for campaign levels
   mode: GameMode
   title: string
   subtitle: string
+  regionName: string
+  stateCode: string
+  landform: LandformArchetype
+  centerLat: number
+  centerLon: number
   briefing: string
+  recommendedSpecialtyTip?: string
   seed: number
   budgetCredits: number
   timeLimitMin: number
@@ -434,6 +532,7 @@ export interface UndoSnapshot {
 
 export interface GameState {
   scenario: ScenarioConfig
+  region: GeneratedRegionMetadata
   seed: number
   simMinute: number
   timeLimitMin: number

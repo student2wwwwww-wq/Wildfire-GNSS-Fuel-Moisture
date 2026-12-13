@@ -95,6 +95,7 @@ function buildObservationSources(
 
   // Track repeat visits per node so overlapping visits yield diminishing returns
   const nodeVisitCounts = new Map<string, number>()
+  const vehicleSpecById = new Map(vehicles.map((v) => [v.id, v.spec]))
 
   for (const s of allSessions) {
     if (s.capability !== 'RAW_OBSERVABLES' || s.validEpochs <= 0 || s.meanACorrectedDb === null) {
@@ -102,6 +103,11 @@ function buildObservationSources(
     }
     const node = nodesById.get(s.nodeId)
     if (!node) continue
+    const spec = vehicleSpecById.get(s.vehicleId)
+    const reachMult = spec?.coverageReachMultiplier ?? 1
+    const freshMult = spec?.freshnessHalfLifeMultiplier ?? 1
+    const uncGainMult = spec?.uncertaintyGainMultiplier ?? 1
+
     const priorVisits = nodeVisitCounts.get(s.nodeId) ?? 0
     nodeVisitCounts.set(s.nodeId, priorVisits + 1)
 
@@ -115,10 +121,11 @@ function buildObservationSources(
 
     const observedAtMin = s.completedAtSimMin ?? simMinute
     const ageMin = Math.max(0, simMinute - observedAtMin)
-    const freshness = Math.pow(0.5, ageMin / FRESHNESS_HALF_LIFE_MIN)
+    const freshness = Math.pow(0.5, ageMin / (FRESHNESS_HALF_LIFE_MIN * freshMult))
 
-    // Precision scales with sqrt(validEpochs) -> 5m (18 epochs) < 10m (36 epochs) < 20m (72 epochs)
-    const epochStrength = Math.sqrt(s.validEpochs) * 0.58 * repeatFactor * (0.45 + 0.55 * freshness)
+    // Precision scales with sqrt(validEpochs) * vehicle uncertainty specialty multiplier
+    const epochStrength =
+      Math.sqrt(s.validEpochs) * 0.58 * uncGainMult * repeatFactor * (0.45 + 0.55 * freshness)
 
     sources.push({
       x: node.x,
@@ -129,7 +136,7 @@ function buildObservationSources(
       fromVehicle: true,
       validEpochs: s.validEpochs,
       observedAtMin,
-      kernelLength: VEHICLE_KERNEL_LENGTH + Math.min(14, Math.sqrt(s.validEpochs) * 1.15),
+      kernelLength: (VEHICLE_KERNEL_LENGTH + Math.min(14, Math.sqrt(s.validEpochs) * 1.15)) * reachMult,
     })
   }
 
@@ -328,17 +335,19 @@ export function recomputeSpatialFields(
 export function estimateDeploymentBenefit(
   node: RoadNode,
   durationMin: number,
-  capability: VehicleState['spec']['capability'],
+  spec: VehicleState['spec'],
   cells: EnvironmentCell[],
   priorVisitsAtNode: number,
 ): { newCells: number; newAreaKm2: number; diminishingReturnPct: number } {
-  if (capability !== 'RAW_OBSERVABLES') {
+  if (spec.capability !== 'RAW_OBSERVABLES') {
     return { newCells: 0, newAreaKm2: 0, diminishingReturnPct: 0 }
   }
   const repeatFactor = 1 / (1 + priorVisitsAtNode * 0.82)
   const expectedValid = durationMin * 4 * 0.86
-  const radius = VEHICLE_KERNEL_LENGTH + Math.min(14, Math.sqrt(expectedValid) * 1.15)
-  const strength = Math.sqrt(expectedValid) * 0.58 * repeatFactor
+  const radius =
+    (VEHICLE_KERNEL_LENGTH + Math.min(14, Math.sqrt(expectedValid) * 1.15)) *
+    (spec.coverageReachMultiplier || 1)
+  const strength = Math.sqrt(expectedValid) * 0.58 * (spec.uncertaintyGainMultiplier || 1) * repeatFactor
 
   let newCells = 0
   let totalNearby = 0
@@ -403,6 +412,9 @@ export function buildSessionImpact(
       summaryLines.push(`${newPriority} additional cell${newPriority > 1 ? 's' : ''} recommended for field verification`)
     } else if (priorVisitsAtNode > 0) {
       summaryLines.push(`Repeat visit refined local precision (${Math.round(repeatFactor * 100)}% marginal gain)`)
+    }
+    if (session.specialtyBonusNote) {
+      summaryLines.push(session.specialtyBonusNote)
     }
   }
 

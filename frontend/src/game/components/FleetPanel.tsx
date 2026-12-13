@@ -289,13 +289,17 @@ export function FleetPanel({
                             <span className={`fw-cap-badge ${capClass}`}>{capLabel}</span>
                           </div>
                           <div className="fw-veh-meta">
-                            <span>
-                              {v.spec.canAccessRoughTrailhead ? '4×4 Ridge Access' : 'Paved Roads'} ·{' '}
-                              {v.spec.capability === 'RAW_OBSERVABLES'
-                                ? `Q=${Math.round(v.spec.simulatedReceiverQuality * 100)}%`
-                                : 'No C/N0'}
+                            <span style={{ fontWeight: 700, color: '#123B32' }}>
+                              ★ {v.spec.specialtyLabel}
                             </span>
                             <strong>{cost > 0 ? `${cost} cr` : 'Locked'}</strong>
+                          </div>
+                          <div className="fw-affinity-row" title={v.spec.specialtyBonusSummary}>
+                            <span>Cov <b>{v.spec.dataAffinities.coverage}</b></span>
+                            <span>Moist <b>{v.spec.dataAffinities.moisture}</b></span>
+                            <span>Sat <b>{v.spec.dataAffinities.satellites}</b></span>
+                            <span>Δσ <b>{v.spec.dataAffinities.uncertainty}</b></span>
+                            <span>{v.spec.canAccessRoughTrailhead ? '4×4' : 'Paved'}</span>
                           </div>
                         </div>
                       </div>
@@ -390,6 +394,10 @@ export function FleetPanel({
                   </span>
                 </div>
                 <p style={{ margin: '5px 0', fontSize: 11.5, color: '#47615c' }}>
+                  <strong>Specialty ({selectedVehicle.spec.specialtyLabel}):</strong>{' '}
+                  {selectedVehicle.spec.specialtyBonusSummary}
+                </p>
+                <p style={{ margin: '0 0 6px', fontSize: 11, color: '#5b726d' }}>
                   {selectedVehicle.spec.capabilityNote}
                 </p>
                 <div

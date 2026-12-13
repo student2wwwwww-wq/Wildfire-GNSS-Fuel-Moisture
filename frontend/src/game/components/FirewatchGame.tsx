@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BarChart3,
+  Globe2,
   Pause,
   Play,
   RotateCcw,
@@ -24,6 +25,7 @@ import type {
 } from '../models/types.ts'
 import {
   clearFleet,
+  createCustomUsRegionState,
   createGameState,
   deployVehicle,
   dispatchFieldTeam,
@@ -36,6 +38,7 @@ import {
   toggleSimulationPause,
   undoLastAction,
 } from '../engine/SimulationEngine.ts'
+import { CAMPAIGN_LEVELS } from '../scenarios/presets.ts'
 import { soundFx } from '../audio/soundEffects.ts'
 import {
   loadPlayerProgress,
@@ -47,6 +50,7 @@ import { VehicleTopDownSprite } from '../rendering/VehicleRenderer.tsx'
 import { FleetPanel } from './FleetPanel.tsx'
 import { GameMap } from './GameMap.tsx'
 import { MissionResultsModal } from './MissionResultsModal.tsx'
+import { UsRegionSelectorModal } from './UsRegionSelectorModal.tsx'
 import '../game.css'
 
 const SPEED_OPTIONS: Array<{ speed: SimulationSpeed; label: string }> = [
@@ -66,13 +70,14 @@ function formatSimClock(simMinute: number): string {
 
 export default function FirewatchGame() {
   const [state, setState] = useState<GameState>(() =>
-    createGameState('quick_play_santa_barbara'),
+    createGameState('level_1_santa_barbara'),
   )
   const [activeLayer, setActiveLayer] = useState<MapLayerId>('coverage')
   const [fieldDispatchMode, setFieldDispatchMode] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(true)
   const [showImpact, setShowImpact] = useState(true)
   const [showResultsModal, setShowResultsModal] = useState(false)
+  const [showUsMapModal, setShowUsMapModal] = useState(false)
   const [muted, setMuted] = useState(() => soundFx.isMuted())
   const [progress, setProgress] = useState<PlayerProgress>({ achievements: [], scenarios: {} })
 
@@ -254,6 +259,24 @@ export default function FirewatchGame() {
       setState(next)
       setFieldDispatchMode(false)
       setShowResultsModal(false)
+      setShowUsMapModal(false)
+      setShowOnboarding(true)
+      setShowImpact(true)
+    },
+    [progress.achievements],
+  )
+
+  const handleGenerateCustomRegion = useCallback(
+    (lat: number, lon: number) => {
+      soundFx.play('deploy')
+      const next = createCustomUsRegionState(lat, lon, progress.achievements)
+      prevPhaseRef.current = 'active'
+      prevSessionsLenRef.current = 0
+      prevEventsCountRef.current = 0
+      setState(next)
+      setFieldDispatchMode(false)
+      setShowResultsModal(false)
+      setShowUsMapModal(false)
       setShowOnboarding(true)
       setShowImpact(true)
     },
@@ -261,11 +284,23 @@ export default function FirewatchGame() {
   )
 
   const handleRestart = useCallback(() => {
+    if (state.scenario.id === 'custom_us_region') {
+      handleGenerateCustomRegion(state.region.centerLat, state.region.centerLon)
+      return
+    }
     switchScenario(
       state.scenario.id,
       state.scenario.mode === 'sandbox' ? state.sandboxConfig : undefined,
     )
-  }, [state.scenario.id, state.scenario.mode, state.sandboxConfig, switchScenario])
+  }, [
+    state.scenario.id,
+    state.scenario.mode,
+    state.sandboxConfig,
+    state.region.centerLat,
+    state.region.centerLon,
+    switchScenario,
+    handleGenerateCustomRegion,
+  ])
 
   const handleDeployAtNode = useCallback((nodeId: string) => {
     setState((prev) => {
@@ -393,27 +428,30 @@ export default function FirewatchGame() {
     <div className="fw-shell">
       {/* Top Game Command Bar */}
       <header className="fw-topbar" aria-label="Simulation mode and metrics">
-        <div className="fw-mode-group" role="group" aria-label="Game modes">
+        <div className="fw-mode-group" role="group" aria-label="Campaign levels and U.S. region generator">
+          {CAMPAIGN_LEVELS.map((lvl) => (
+            <button
+              key={lvl.id}
+              type="button"
+              className={`fw-mode-pill ${state.scenario.id === lvl.id ? 'active' : ''}`}
+              onClick={() => switchScenario(lvl.id)}
+              title={`${lvl.title} (${lvl.regionName}, ${lvl.stateCode})`}
+            >
+              Lv {lvl.levelNumber} · {lvl.stateCode}
+            </button>
+          ))}
           <button
             type="button"
-            className={`fw-mode-pill ${state.scenario.id === 'quick_play_santa_barbara' ? 'active' : ''}`}
-            onClick={() => switchScenario('quick_play_santa_barbara')}
+            className={`fw-mode-pill ${state.scenario.id === 'custom_us_region' ? 'active' : ''}`}
+            onClick={() => {
+              soundFx.play('click')
+              setShowUsMapModal(true)
+            }}
+            title="Open interactive U.S. map to pick or randomize any region"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
-            Quick Play
-          </button>
-          <button
-            type="button"
-            className={`fw-mode-pill ${state.scenario.id === 'challenge_drought_shift' ? 'active' : ''}`}
-            onClick={() => switchScenario('challenge_drought_shift')}
-          >
-            Challenge: Drought
-          </button>
-          <button
-            type="button"
-            className={`fw-mode-pill ${state.scenario.id === 'challenge_station_outage' ? 'active' : ''}`}
-            onClick={() => switchScenario('challenge_station_outage')}
-          >
-            Challenge: Outage
+            <Globe2 size={12} />
+            U.S. Map
           </button>
           <button
             type="button"
@@ -645,6 +683,23 @@ export default function FirewatchGame() {
           onClose={() => setShowResultsModal(false)}
           onRestart={handleRestart}
           onSwitchScenario={(id) => switchScenario(id)}
+          onOpenUsMap={() => {
+            setShowResultsModal(false)
+            setShowUsMapModal(true)
+          }}
+        />
+      )}
+
+      {/* Interactive U.S. Campaign & Procedural Region Selector Modal */}
+      {showUsMapModal && (
+        <UsRegionSelectorModal
+          currentScenarioId={state.scenario.id}
+          currentLat={state.region.centerLat}
+          currentLon={state.region.centerLon}
+          progress={progress}
+          onSelectLevel={(id) => switchScenario(id)}
+          onGenerateCustomRegion={handleGenerateCustomRegion}
+          onClose={() => setShowUsMapModal(false)}
         />
       )}
     </div>

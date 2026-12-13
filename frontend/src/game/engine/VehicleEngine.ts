@@ -1,10 +1,11 @@
-// Original fictional vehicle catalog, capability definitions, road routing,
-// and placement validation for Firewatch: The Parking Network.
+// Original fictional vehicle catalog with distinct scientific data-support specialties,
+// capability definitions, road routing, and region-aware placement validation.
 // All sensing characteristics are explicitly marked as simulation assumptions.
 
 import type {
   DropValidation,
   EnvironmentCell,
+  GeneratedRegionMetadata,
   ParkingDurationMin,
   RoadEdge,
   RoadNode,
@@ -12,40 +13,61 @@ import type {
   VehicleSpec,
   VehicleState,
 } from '../models/types.ts'
-import { isRestrictedBuildingZone, landCoverAt } from '../scenarios/santaBarbaraMap.ts'
 import { estimateDeploymentBenefit } from './CoverageEngine.ts'
 import { expectedEpochsForDuration } from './ObservationEngine.ts'
+import { isPointInRegionBuilding, sampleRegionLandCover } from './RegionGenerator.ts'
 
 export const VEHICLE_CATALOG: Record<VehicleArchetypeId, VehicleSpec> = {
   aurora_sedan: {
     archetype: 'aurora_sedan',
     name: 'Aurora Sedan',
     code: 'A',
-    tagline: 'Fast highway commuter with panoramic roof RHCP sensor assumption',
+    tagline: 'Fast highway commuter specialized in wide coverage & temporal freshness',
     bodyColor: '#3B82B6',
     accentColor: '#9ED4F5',
     capability: 'RAW_OBSERVABLES',
+    specialty: 'freshness_coverage',
+    specialtyLabel: 'Coverage & Freshness',
+    specialtyBonusSummary: '+18% spatial reach, 1.55× freshness retention, fastest highway transit',
+    dataAffinities: { coverage: 96, moisture: 70, satellites: 74, uncertainty: 72 },
+    coverageReachMultiplier: 1.18,
+    freshnessHalfLifeMultiplier: 1.55,
+    moistureSnrMultiplier: 1.0,
+    canyonMultipathResistance: 1.0,
+    minElevationMaskDeg: 15,
+    uncertaintyGainMultiplier: 1.0,
     simulatedReceiverQuality: 0.87,
     simulatedNoiseDb: 1.9,
     simulatedAntennaConfig: 'Simulated roof-glass RHCP patch (L1 C/A)',
     simulatedAvailability: 0.91,
     volunteerAvailabilityLabel: 'High commuter availability',
-    travelSpeedUnitsPerMin: 34,
+    travelSpeedUnitsPerMin: 38,
     deploymentCost: 5,
     maxDurations: [5, 10, 20],
     canAccessRoughTrailhead: false,
-    capabilityNote: 'RAW_OBSERVABLES (simulated): contributes calibrated 15s C/N0 epochs on paved roads.',
+    capabilityNote:
+      'RAW_OBSERVABLES (simulated): Coverage & Freshness specialist — sweeps broad paved corridors and keeps data fresh longer.',
   },
   boreal_suv: {
     archetype: 'boreal_suv',
     name: 'Boreal SUV',
     code: 'B',
-    tagline: 'All-weather foothill volunteer with roof-rack helical mount assumption',
+    tagline: 'All-weather foothill volunteer specialized in canopy moisture precision',
     bodyColor: '#E56B3C',
     accentColor: '#FFD1B8',
     capability: 'RAW_OBSERVABLES',
-    simulatedReceiverQuality: 0.92,
-    simulatedNoiseDb: 1.55,
+    specialty: 'moisture_precision',
+    specialtyLabel: 'Moisture Precision',
+    specialtyBonusSummary: '1.45× canopy moisture SNR & tighter RMSE under forest/chaparral + 4×4',
+    dataAffinities: { coverage: 78, moisture: 98, satellites: 82, uncertainty: 84 },
+    coverageReachMultiplier: 1.04,
+    freshnessHalfLifeMultiplier: 1.1,
+    moistureSnrMultiplier: 1.45,
+    canyonMultipathResistance: 0.72,
+    minElevationMaskDeg: 14,
+    uncertaintyGainMultiplier: 1.12,
+    simulatedReceiverQuality: 0.93,
+    simulatedNoiseDb: 1.45,
     simulatedAntennaConfig: 'Simulated roof-rack 43×50 mm RHCP helical',
     simulatedAvailability: 0.94,
     volunteerAvailabilityLabel: 'Frequent trailhead visitor',
@@ -53,45 +75,68 @@ export const VEHICLE_CATALOG: Record<VehicleArchetypeId, VehicleSpec> = {
     deploymentCost: 7,
     maxDurations: [5, 10, 20],
     canAccessRoughTrailhead: true,
-    capabilityNote: 'RAW_OBSERVABLES (simulated): accesses steep ridge trailheads with high signal stability.',
+    capabilityNote:
+      'RAW_OBSERVABLES (simulated): Canopy Moisture Precision specialist — highest signal-to-noise under dense vegetation.',
   },
   canyon_pickup: {
     archetype: 'canyon_pickup',
     name: 'Canyon Pickup',
     code: 'C',
-    tagline: 'High-clearance backcountry truck with elevated cab antenna assumption',
+    tagline: 'High-clearance truck specialized in steep-canyon satellite tracking',
     bodyColor: '#2E8B6E',
     accentColor: '#9CE3C8',
     capability: 'RAW_OBSERVABLES',
+    specialty: 'canyon_satellites',
+    specialtyLabel: 'Canyon Sat-Lock',
+    specialtyBonusSummary: 'Tracks satellites down to 10° elevation & cuts canyon multipath loss by 65%',
+    dataAffinities: { coverage: 74, moisture: 86, satellites: 99, uncertainty: 82 },
+    coverageReachMultiplier: 1.0,
+    freshnessHalfLifeMultiplier: 1.05,
+    moistureSnrMultiplier: 1.2,
+    canyonMultipathResistance: 0.35,
+    minElevationMaskDeg: 10,
+    uncertaintyGainMultiplier: 1.15,
     simulatedReceiverQuality: 0.95,
     simulatedNoiseDb: 1.35,
-    simulatedAntennaConfig: 'Simulated elevated cab-bar RHCP helical',
-    simulatedAvailability: 0.95,
+    simulatedAntennaConfig: 'Simulated elevated cab-bar multi-angle RHCP helical',
+    simulatedAvailability: 0.96,
     volunteerAvailabilityLabel: 'Backcountry ranger volunteer',
     travelSpeedUnitsPerMin: 25,
     deploymentCost: 9,
     maxDurations: [5, 10, 20],
     canAccessRoughTrailhead: true,
-    capabilityNote: 'RAW_OBSERVABLES (simulated): highest canopy clearance and ridge access, higher budget cost.',
+    capabilityNote:
+      'RAW_OBSERVABLES (simulated): Canyon Satellite Specialist — resists steep gorge occlusion and forest multipath.',
   },
   drift_ev: {
     archetype: 'drift_ev',
     name: 'Drift EV',
     code: 'D',
-    tagline: 'Low-cost neighborhood electric hatchback for rapid gap scouting',
+    tagline: 'Low-noise electric scout specialized in rapid uncertainty reduction',
     bodyColor: '#D9A434',
     accentColor: '#FDE7A8',
     capability: 'RAW_OBSERVABLES',
-    simulatedReceiverQuality: 0.84,
-    simulatedNoiseDb: 2.1,
-    simulatedAntennaConfig: 'Simulated shark-fin dual-band RHCP',
-    simulatedAvailability: 0.89,
+    specialty: 'uncertainty_efficiency',
+    specialtyLabel: 'Uncertainty Scout',
+    specialtyBonusSummary: '+38% uncertainty reduction (Δσ) per epoch at lowest budget cost (4 cr)',
+    dataAffinities: { coverage: 82, moisture: 78, satellites: 76, uncertainty: 97 },
+    coverageReachMultiplier: 1.06,
+    freshnessHalfLifeMultiplier: 1.15,
+    moistureSnrMultiplier: 1.18,
+    canyonMultipathResistance: 0.85,
+    minElevationMaskDeg: 14,
+    uncertaintyGainMultiplier: 1.38,
+    simulatedReceiverQuality: 0.89,
+    simulatedNoiseDb: 1.65,
+    simulatedAntennaConfig: 'Simulated low-noise shark-fin dual-band RHCP',
+    simulatedAvailability: 0.92,
     volunteerAvailabilityLabel: 'High urban/foothill availability',
-    travelSpeedUnitsPerMin: 36,
+    travelSpeedUnitsPerMin: 35,
     deploymentCost: 4,
     maxDurations: [5, 10, 20],
     canAccessRoughTrailhead: false,
-    capabilityNote: 'RAW_OBSERVABLES (simulated): economical rapid scout for paved neighborhoods & overlooks.',
+    capabilityNote:
+      'RAW_OBSERVABLES (simulated): Uncertainty Scout specialist — maximizes σ reduction per credit on unobserved blind spots.',
   },
   evergreen_van: {
     archetype: 'evergreen_van',
@@ -101,6 +146,16 @@ export const VEHICLE_CATALOG: Record<VehicleArchetypeId, VehicleSpec> = {
     bodyColor: '#5B6E7D',
     accentColor: '#C5D4DE',
     capability: 'PVT_ONLY',
+    specialty: 'route_logistics',
+    specialtyLabel: 'Logistics Only (PVT)',
+    specialtyBonusSummary: 'Route planning only — 0 scientific GNSS epochs (no raw C/N0)',
+    dataAffinities: { coverage: 25, moisture: 0, satellites: 15, uncertainty: 0 },
+    coverageReachMultiplier: 0,
+    freshnessHalfLifeMultiplier: 1.0,
+    moistureSnrMultiplier: 0,
+    canyonMultipathResistance: 1.0,
+    minElevationMaskDeg: 15,
+    uncertaintyGainMultiplier: 0,
     simulatedReceiverQuality: 0.0,
     simulatedNoiseDb: 0,
     simulatedAntennaConfig: 'Standard navigation module (position/velocity/time only)',
@@ -111,7 +166,7 @@ export const VEHICLE_CATALOG: Record<VehicleArchetypeId, VehicleSpec> = {
     maxDurations: [5, 10, 20],
     canAccessRoughTrailhead: false,
     capabilityNote:
-      'PVT_ONLY: can preview route coverage logistics, but does NOT expose raw C/N0 observables and generates 0 scientific observations.',
+      'PVT_ONLY: can preview route logistics, but does NOT expose raw C/N0 observables and generates 0 scientific observations.',
   },
   foothill_compact: {
     archetype: 'foothill_compact',
@@ -121,6 +176,16 @@ export const VEHICLE_CATALOG: Record<VehicleArchetypeId, VehicleSpec> = {
     bodyColor: '#8B5E6E',
     accentColor: '#E3C3CF',
     capability: 'UNSUPPORTED',
+    specialty: 'locked_oem',
+    specialtyLabel: 'Locked OEM (N/A)',
+    specialtyBonusSummary: 'No documented raw GNSS access — blocked from scientific dispatch',
+    dataAffinities: { coverage: 0, moisture: 0, satellites: 0, uncertainty: 0 },
+    coverageReachMultiplier: 0,
+    freshnessHalfLifeMultiplier: 1.0,
+    moistureSnrMultiplier: 0,
+    canyonMultipathResistance: 1.0,
+    minElevationMaskDeg: 15,
+    uncertaintyGainMultiplier: 0,
     simulatedReceiverQuality: 0.0,
     simulatedNoiseDb: 0,
     simulatedAntennaConfig: 'Closed OEM infotainment unit (no raw GNSS interface)',
@@ -150,7 +215,6 @@ export function createInitialFleet(
           ? Number(Math.min(0.99, baseSpec.simulatedReceiverQuality * receiverQualityScale).toFixed(2))
           : 0,
     }
-    // Slight deterministic parking offset around depot so multiple idle vehicles don't stack on 1 pixel
     const angle = (idx / Math.max(1, archetypes.length)) * Math.PI * 2
     const offsetR = 14
     return {
@@ -179,7 +243,7 @@ export function createInitialFleet(
   })
 }
 
-/** Dijkstra shortest path across the Santa Barbara road graph. */
+/** Dijkstra shortest path across any generated regional road graph. */
 export function findRoadPath(
   fromId: string,
   toId: string,
@@ -196,7 +260,6 @@ export function findRoadPath(
     const na = nodeMap.get(e.from)
     const nb = nodeMap.get(e.to)
     if (!na || !nb) continue
-    // Never route through closed roads
     if (na.closed || nb.closed) continue
     if (!canAccessRough && (e.roadClass === 'trail_road' || (nb.roughAccess && e.to !== fromId))) {
       continue
@@ -257,12 +320,12 @@ export function validateVehicleDrop(
   nodes: RoadNode[],
   cells: EnvironmentCell[],
   priorNodeVisits: Map<string, number>,
+  region: GeneratedRegionMetadata,
 ): DropValidation {
-  const landCover = landCoverAt(x, y)
+  const landCover = sampleRegionLandCover(region, x, y)
   const costCredits = durationCost(vehicle.spec.deploymentCost, durationMin)
   const attempted = expectedEpochsForDuration(durationMin)
 
-  // Check if dropped near a road/parking node (within 56 world units snap radius)
   let nearestNode: RoadNode | null = null
   let nearestDist = Infinity
   for (const node of nodes) {
@@ -294,7 +357,7 @@ export function validateVehicleDrop(
       return {
         valid: false,
         nodeId: nearestNode.id,
-        reason: `${nearestNode.name} requires a high-clearance vehicle (Boreal SUV or Canyon Pickup).`,
+        reason: `${nearestNode.name} requires a 4×4 vehicle (Boreal SUV or Canyon Pickup).`,
         landCover,
         estimatedNewAreaKm2: 0,
         estimatedNewCells: 0,
@@ -324,7 +387,7 @@ export function validateVehicleDrop(
       return {
         valid: false,
         nodeId: nearestNode.id,
-        reason: `Insufficient budget (${costCredits} cr needed, ${budgetRemaining} cr remaining). Choose a shorter duration or lower-cost car.`,
+        reason: `Insufficient budget (${costCredits} cr needed, ${budgetRemaining} cr left).`,
         landCover,
         estimatedNewAreaKm2: 0,
         estimatedNewCells: 0,
@@ -339,7 +402,7 @@ export function validateVehicleDrop(
     const benefit = estimateDeploymentBenefit(
       nearestNode,
       durationMin,
-      vehicle.spec.capability,
+      vehicle.spec,
       cells,
       priorVisits,
     )
@@ -353,8 +416,8 @@ export function validateVehicleDrop(
       nodeId: nearestNode.id,
       reason:
         vehicle.spec.capability === 'PVT_ONLY'
-          ? `PVT_ONLY warning: ${vehicle.spec.name} can park at ${nearestNode.name} for coverage logistics, but will collect 0 scientific GNSS epochs.`
-          : `Ready to park ${vehicle.spec.name} at ${nearestNode.name} (${durationMin} min · ~${estValid}/${attempted} valid epochs).`,
+          ? `PVT_ONLY warning: ${vehicle.spec.name} supports logistics only (0 scientific GNSS epochs).`
+          : `Park ${vehicle.spec.name} (${vehicle.spec.specialtyLabel}) at ${nearestNode.name} · ${durationMin}m (~${estValid}/${attempted} ep).`,
       landCover,
       estimatedNewAreaKm2: benefit.newAreaKm2,
       estimatedNewCells: benefit.newCells,
@@ -365,16 +428,15 @@ export function validateVehicleDrop(
     }
   }
 
-  // Dropped outside any valid parking lot / trailhead -> give specific terrain rejection reason
   let reason = 'No designated road pullout or parking lot here. Drop onto a highlighted parking pin.'
   if (landCover === 'ocean') {
-    reason = 'Invalid placement: Pacific Ocean — vehicles cannot park in water.'
+    reason = 'Invalid placement: Ocean water — vehicles cannot park in water.'
   } else if (landCover === 'water_reservoir') {
-    reason = 'Invalid placement: Reservoir water body — select a lakeside overlook instead.'
-  } else if (isRestrictedBuildingZone(x, y)) {
-    reason = 'Invalid placement: Private residential building block — use a public street lot or trailhead.'
+    reason = 'Invalid placement: Lake or river water — select a lakeside overlook or trailhead.'
+  } else if (isPointInRegionBuilding(region, x, y)) {
+    reason = 'Invalid placement: Private building block — use a designated parking lot or street pullout.'
   } else if (landCover === 'ridge_rock') {
-    reason = 'Invalid placement: Steep rocky ridge without road access — park at a ridge turnout.'
+    reason = 'Invalid placement: Roadless rocky peak — park at a ridge turnout instead.'
   } else if (landCover === 'dense_forest') {
     reason = 'Invalid placement: Roadless dense forest — park at the nearest canyon trailhead.'
   }

@@ -678,6 +678,27 @@
   gap: 6px;
 }
 
+.fw-affinity-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  color: #46615c;
+}
+
+.fw-affinity-row b {
+  color: #123b32;
+}
+
+@media (max-width: 720px) {
+  .fw-us-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 .fw-veh-actions {
   display: flex;
   align-items: center;

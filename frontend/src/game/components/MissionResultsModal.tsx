@@ -6,11 +6,14 @@ import { Award, BarChart3, CheckCircle2, RotateCcw, Sparkles, Trophy, X } from '
 import type { GameState, ScenarioId } from '../models/types.ts'
 import { ACHIEVEMENTS } from '../engine/ScoringEngine.ts'
 
+import { CAMPAIGN_LEVELS } from '../scenarios/presets.ts'
+
 interface MissionResultsModalProps {
   state: GameState
   onClose: () => void
   onRestart: () => void
   onSwitchScenario: (id: ScenarioId) => void
+  onOpenUsMap: () => void
 }
 
 export function MissionResultsModal({
@@ -18,8 +21,14 @@ export function MissionResultsModal({
   onClose,
   onRestart,
   onSwitchScenario,
+  onOpenUsMap,
 }: MissionResultsModalProps) {
   const { score, baselineComparison, phase, endReason } = state
+  const currentLvlIdx = CAMPAIGN_LEVELS.findIndex((l) => l.id === state.scenario.id)
+  const nextLevel =
+    currentLvlIdx >= 0 && currentLvlIdx < CAMPAIGN_LEVELS.length - 1
+      ? CAMPAIGN_LEVELS[currentLvlIdx + 1]
+      : null
 
   const scoreDims = [
     { label: 'Monitoring Coverage (24%)', value: score.coverageScore },
@@ -193,28 +202,26 @@ export function MissionResultsModal({
             )}
             <button type="button" className="fw-mini-btn" style={{ padding: '7px 14px', fontSize: 12.5 }} onClick={onRestart}>
               <RotateCcw size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} />
-              Replay Scenario
+              Replay
             </button>
-            {state.scenario.id === 'quick_play_santa_barbara' && (
+            {nextLevel && (
               <button
                 type="button"
                 className="fw-mini-btn primary"
                 style={{ padding: '7px 14px', fontSize: 12.5 }}
-                onClick={() => onSwitchScenario('challenge_drought_shift')}
+                onClick={() => onSwitchScenario(nextLevel.id)}
               >
-                Next: Strategy Challenge →
+                Next: Level {nextLevel.levelNumber} ({nextLevel.stateCode}) →
               </button>
             )}
-            {state.scenario.id !== 'sandbox_custom' && (
-              <button
-                type="button"
-                className="fw-mini-btn"
-                style={{ padding: '7px 14px', fontSize: 12.5 }}
-                onClick={() => onSwitchScenario('sandbox_custom')}
-              >
-                Open Sandbox Lab
-              </button>
-            )}
+            <button
+              type="button"
+              className="fw-mini-btn"
+              style={{ padding: '7px 14px', fontSize: 12.5 }}
+              onClick={onOpenUsMap}
+            >
+              Pick U.S. Region
+            </button>
           </div>
         </div>
       </div>

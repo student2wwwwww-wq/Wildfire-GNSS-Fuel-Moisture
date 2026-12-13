@@ -15,21 +15,14 @@ import type {
   VehicleArchetypeId,
   VehicleState,
 } from '../models/types.ts'
-import {
-  GRID_COLS,
-  GRID_ROWS,
-  createFixedStations,
-  createSantaBarbaraEdges,
-  createSantaBarbaraNodes,
-  createWildfireContextZones,
-} from '../scenarios/santaBarbaraMap.ts'
-import { DEFAULT_SANDBOX_CONFIG, SCENARIOS } from '../scenarios/presets.ts'
+import { GRID_COLS, GRID_ROWS } from '../scenarios/santaBarbaraMap.ts'
+import { DEFAULT_SANDBOX_CONFIG, SCENARIOS, buildCustomUsScenario } from '../scenarios/presets.ts'
 import { buildSessionImpact, recomputeSpatialFields } from './CoverageEngine.ts'
 import {
   applyDynamicEvent,
-  generateEnvironmentCells,
   updateSatelliteVisibilityField,
 } from './EnvironmentEngine.ts'
+import { generateRegionWorld } from './RegionGenerator.ts'
 import {
   EPOCHS_PER_MINUTE,
   advanceSessionEpochs,
@@ -140,19 +133,18 @@ function createUndoSnapshot(state: GameState): UndoSnapshot {
   }
 }
 
-export function createGameState(
-  scenarioId: ScenarioId = 'quick_play_santa_barbara',
+export function createGameStateFromScenario(
+  baseScenario: ScenarioConfig,
   sandboxOverrides?: Partial<SandboxConfig>,
   existingAchievements: GameState['unlockedAchievements'] = [],
 ): GameState {
-  const baseScenario = SCENARIOS[scenarioId]
   const sandboxConfig: SandboxConfig = {
     ...DEFAULT_SANDBOX_CONFIG,
     ...(baseScenario.sandbox ?? {}),
     ...(sandboxOverrides ?? {}),
   }
 
-  const isSandbox = scenarioId === 'sandbox_custom'
+  const isSandbox = baseScenario.mode === 'sandbox'
   const effectiveSeed = isSandbox ? sandboxConfig.seed : baseScenario.seed
   const scenario: ScenarioConfig = isSandbox
     ? {
@@ -166,16 +158,18 @@ export function createGameState(
       }
     : baseScenario
 
-  const nodes = createSantaBarbaraNodes()
-  const edges = createSantaBarbaraEdges(nodes)
-  const stations = createFixedStations(scenario.stationOutages)
-  const fireZones = createWildfireContextZones()
-  const cells = generateEnvironmentCells(
-    effectiveSeed,
-    fireZones,
-    isSandbox ? sandboxConfig.vegetationPattern : 'chaparral_gradient',
-    isSandbox ? sandboxConfig.satelliteAvailabilityScale : 1.0,
-  )
+  const world = generateRegionWorld({
+    name: scenario.regionName,
+    stateCode: scenario.stateCode,
+    landform: scenario.landform,
+    centerLat: scenario.centerLat,
+    centerLon: scenario.centerLon,
+    seed: effectiveSeed,
+    vegetationPattern: isSandbox ? sandboxConfig.vegetationPattern : 'chaparral_gradient',
+    satScale: isSandbox ? sandboxConfig.satelliteAvailabilityScale : 1.0,
+    stationOutages: scenario.stationOutages,
+  })
+  const { region, cells, nodes, edges, stations, fireZones } = world
 
   const depot = nodes.find((n) => n.kind === 'depot') ?? nodes[0]
   const vehicles = createInitialFleet(
@@ -201,6 +195,7 @@ export function createGameState(
 
   const state: GameState = {
     scenario,
+    region,
     seed: effectiveSeed,
     simMinute: 0,
     timeLimitMin: scenario.timeLimitMin,
@@ -236,8 +231,8 @@ export function createGameState(
       makeFeed(
         0,
         'info',
-        `${scenario.title} initialized`,
-        `Fixed stations cover ${initialMetrics.coveragePct.toFixed(1)}% of monitorable terrain. Drag or tap a vehicle to close chaparral blind spots.`,
+        `${scenario.title} · ${region.landformLabel}`,
+        `Fixed stations cover ${initialMetrics.coveragePct.toFixed(1)}% of ${region.name}, ${region.stateCode}. ${scenario.recommendedSpecialtyTip ?? 'Deploy volunteer vehicles into blind spots.'}`,
       ),
     ],
     onboardingStep: 0,
@@ -246,6 +241,24 @@ export function createGameState(
   }
 
   return state
+}
+
+export function createGameState(
+  scenarioId: ScenarioId = 'level_1_santa_barbara',
+  sandboxOverrides?: Partial<SandboxConfig>,
+  existingAchievements: GameState['unlockedAchievements'] = [],
+): GameState {
+  return createGameStateFromScenario(SCENARIOS[scenarioId], sandboxOverrides, existingAchievements)
+}
+
+export function createCustomUsRegionState(
+  lat: number,
+  lon: number,
+  existingAchievements: GameState['unlockedAchievements'] = [],
+  customTitle?: string,
+): GameState {
+  const customScenario = buildCustomUsScenario(lat, lon, customTitle)
+  return createGameStateFromScenario(customScenario, undefined, existingAchievements)
 }
 
 function priorVisitsMap(state: GameState): Map<string, number> {
@@ -293,6 +306,7 @@ export function previewDeployment(
     state.nodes,
     state.cells,
     priorVisitsMap(state),
+    state.region,
   )
 }
 
@@ -321,6 +335,7 @@ export function deployVehicle(
     prevState.nodes,
     prevState.cells,
     priorVisitsMap(prevState),
+    prevState.region,
   )
 
   if (!validation.valid) {

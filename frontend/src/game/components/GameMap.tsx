@@ -21,7 +21,8 @@ import type {
   MapLayerId,
   RoadNode,
 } from '../models/types.ts'
-import { WORLD_HEIGHT, WORLD_WIDTH, worldToGeo } from '../scenarios/santaBarbaraMap.ts'
+import { WORLD_HEIGHT, WORLD_WIDTH } from '../scenarios/santaBarbaraMap.ts'
+import { regionWorldToGeo } from '../engine/RegionGenerator.ts'
 import { CoverageRenderer } from '../rendering/CoverageRenderer.tsx'
 import { MAP_LAYERS } from '../rendering/layerConfig.ts'
 import { TerrainRenderer } from '../rendering/TerrainRenderer.tsx'
@@ -213,7 +214,7 @@ export function GameMap({
     if (showCoords) {
       const w = clientToWorld(e.clientX, e.clientY)
       if (w && w.x >= 0 && w.x <= WORLD_WIDTH && w.y >= 0 && w.y <= WORLD_HEIGHT) {
-        setCursorGeo(worldToGeo(w.x, w.y))
+        setCursorGeo(regionWorldToGeo(state.region, w.x, w.y))
       }
     }
     if (!pointersRef.current.has(e.pointerId)) return
@@ -438,7 +439,7 @@ export function GameMap({
           </div>
         ) : (
           <div className="fw-coords-pill" style={{ pointerEvents: 'auto' }}>
-            {state.scenario.title} · Simulated Scenario · Seed #{state.seed}
+            {state.scenario.title} · {state.region.landformLabel} · Seed #{state.seed}
           </div>
         )}
 
@@ -489,7 +490,7 @@ export function GameMap({
           {showCoords && cursorGeo && (
             <div className="fw-coords-pill">
               <Crosshair size={11} style={{ marginRight: 4, verticalAlign: '-1px' }} />
-              {cursorGeo.lat.toFixed(4)}°N, {Math.abs(cursorGeo.lon).toFixed(4)}°W · Sim Santa Barbara
+              {cursorGeo.lat.toFixed(4)}°N, {Math.abs(cursorGeo.lon).toFixed(4)}°W · {state.region.name}, {state.region.stateCode}
             </div>
           )}
         </div>
@@ -509,8 +510,8 @@ export function GameMap({
         role="application"
         aria-label="Santa Barbara County simulated GNSS vehicle monitoring map"
       >
-        {/* 1. Original 2.5D Santa Barbara Topographic Base */}
-        <TerrainRenderer nodes={state.nodes} edges={state.edges} />
+        {/* 1. Dynamic 2.5D Regional Topographic Base */}
+        <TerrainRenderer region={state.region} nodes={state.nodes} edges={state.edges} />
 
         {/* 2. Active Environmental Data Layer + Stations + Field Flags */}
         <CoverageRenderer
