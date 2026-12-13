@@ -4,8 +4,10 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   Activity,
   BarChart3,
+  BookOpen,
   Car,
   Flame,
+  FlaskConical,
   KeyRound,
   Map as MapIcon,
   Radio,
@@ -59,29 +61,83 @@ export default function Layout() {
     window.location.reload()
   }
 
+  const isExploreGroup = pathname === '/map' || pathname === '/analysis'
+  const isResearchGroup =
+    pathname === '/crowdsourcing' || pathname === '/hardware' || pathname === '/overview'
+
   return (
     <div className="app-shell">
       <div className="main-area">
         <header className="field-nav">
-          <NavLink className="field-logo" to="/"><Flame size={27} fill="#ff713d" color="#ff713d"/>Firewatch <small>GNSS</small></NavLink>
-          <nav aria-label="Choose experience" className="mode-tabs">
-            <NavLink to="/" end><Car/>Play</NavLink>
-            <NavLink to="/map" className={pathname!=='/'?'active':''}><MapIcon/>Explore</NavLink>
+          <NavLink className="field-logo" to="/">
+            <Flame size={25} fill="#FF703D" color="#FF703D" />
+            Firewatch <small>GNSS</small>
+          </NavLink>
+          <nav aria-label="Primary navigation" className="mode-tabs">
+            <NavLink to="/" end>
+              <Car />
+              Play
+            </NavLink>
+            <NavLink to="/map" className={isExploreGroup ? 'active' : ''}>
+              <MapIcon />
+              Explore
+            </NavLink>
+            <NavLink to="/crowdsourcing" className={isResearchGroup ? 'active' : ''}>
+              <FlaskConical />
+              Research
+            </NavLink>
+            <NavLink to="/project">
+              <BookOpen />
+              About
+            </NavLink>
           </nav>
-          {import.meta.env.MODE === 'judges' ? <NavLink to="/project">Project</NavLink> : <button type="button" onClick={() => setShowTokenBox(v => !v)}
-            title={healthError || 'API authentication and stream status'}>
-            {health && sseState === 'open' ? <Wifi size={16} color="#71e0bf"/> : <WifiOff size={16}/>}
-            {health ? (sseState === 'open' ? 'Connected' : 'API online') : healthError ? 'Offline' : 'Connecting'}
-            <KeyRound size={13}/>
-          </button>}
+          {import.meta.env.MODE === 'judges' ? (
+            <span
+              style={{
+                fontSize: 11.5,
+                fontWeight: 650,
+                color: '#8de3bf',
+                whiteSpace: 'nowrap',
+              }}
+              className="d-none d-md-inline"
+            >
+              Every Car Can Help.
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowTokenBox((v) => !v)}
+              title={healthError || 'API authentication and stream status'}
+            >
+              {health && sseState === 'open' ? <Wifi size={16} color="#71e0bf" /> : <WifiOff size={16} />}
+              {health ? (sseState === 'open' ? 'Connected' : 'API online') : healthError ? 'Offline' : 'Connecting'}
+              <KeyRound size={13} />
+            </button>
+          )}
         </header>
-        {pathname!=='/' && <nav className="explore-nav" aria-label="Explore research">
-          <NavLink to="/map"><MapIcon/>Field map</NavLink>
-          <NavLink to="/analysis"><BarChart3/>Evidence</NavLink>
-          <NavLink to="/crowdsourcing"><Activity/>Simulation lab</NavLink>
-          <NavLink to="/hardware"><Radio/>Hardware</NavLink>
-          <NavLink to="/overview">Overview</NavLink>
-        </nav>}
+
+        {(isExploreGroup || isResearchGroup) && (
+          <nav className="explore-nav" aria-label="Research and data views">
+            <NavLink to="/map">
+              <MapIcon />
+              Real Monitoring Map
+            </NavLink>
+            <NavLink to="/analysis">
+              <BarChart3 />
+              NMRI–LFMC Evidence
+            </NavLink>
+            <NavLink to="/crowdsourcing">
+              <Activity />
+              MLP Simulation Lab
+            </NavLink>
+            <NavLink to="/hardware">
+              <Radio />
+              UM980 &amp; Vehicle Hardware
+            </NavLink>
+            <NavLink to="/overview">Network &amp; Data Sources</NavLink>
+          </nav>
+        )}
+
         {import.meta.env.MODE !== 'judges' && showTokenBox && (
           <form
             onSubmit={handleSaveToken}
@@ -116,11 +172,14 @@ export default function Layout() {
         )}
 
         <main key={pathname} className="content-scroll">
-          {import.meta.env.MODE === 'judges' && <div className="public-note">Public edition · Historical data snapshot · Simulations run in your browser</div>}
+          {import.meta.env.MODE === 'judges' && pathname !== '/' && (
+            <div className="public-note">
+              Public edition · Real historical archive snapshot · Simulations run offline in your browser
+            </div>
+          )}
           <Outlet />
         </main>
       </div>
     </div>
   )
 }
-
